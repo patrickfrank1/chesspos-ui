@@ -4,3 +4,50 @@
 - Use the `context7` MCP server to look up current documentation for any library or framework before writing code against it.
 - When writing or editing Svelte components/modules, load the `svelte-code-writer` and `svelte-core-bestpractices` skills and follow them.
 - Follow test-driven development, specifically behaviour-driven development: write the Gherkin scenario (Given/When/Then) as a failing test before implementing any code, then implement until it passes.
+
+## Writing tests
+
+1. Add a scenario to a `src/**/*.feature` file using Given/When/Then. Features are shared by the unit and E2E layers.
+2. Add or update the unit step definitions in a `src/**/*.test.ts` file.
+3. Add or update the E2E step definitions in `e2e/steps/**/*.ts`.
+4. Run the step, watch it fail, then implement the behaviour.
+
+Unit/component tests use `@amiceli/vitest-cucumber` and `@testing-library/svelte`:
+
+```ts
+import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
+import { render, screen } from '@testing-library/svelte';
+import { expect } from 'vitest';
+
+const feature = await loadFeature('./my-feature.feature'); // relative to this test file
+
+describeFeature(feature, ({ Scenario }) => {
+	Scenario('Scenario name from the .feature file', ({ Given, When, Then }) => {
+		Given('some precondition', () => {
+			render(MyComponent);
+		});
+		When('an action happens', () => {
+			// act
+		});
+		Then('an outcome is visible', () => {
+			// `_ctx` is the Vitest context; step values follow it
+			expect(screen.getByRole('button')).toBeTruthy();
+		});
+	});
+});
+```
+
+E2E tests use `playwright-bdd` with Playwright fixtures:
+
+```ts
+import { expect } from '@playwright/test';
+import { createBdd } from 'playwright-bdd';
+
+const { Given, When, Then } = createBdd();
+
+Given('some precondition', async ({ page }) => {
+	await page.goto('/');
+});
+```
+
+Commands: `npm test` (unit, single run), `npm run test:watch`, `npm run test:coverage`, `npm run test:e2e` (runs `bddgen` then Playwright). Generated tests, reports, and coverage output are git-ignored.
