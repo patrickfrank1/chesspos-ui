@@ -52,6 +52,13 @@ Given('some precondition', async ({ page }) => {
 
 Commands: `npm test` (unit, single run), `npm run test:watch`, `npm run test:coverage`, `npm run test:e2e` (runs `bddgen` then Playwright). Generated tests, reports, and coverage output are git-ignored.
 
+## Styling
+
+- Styling uses Tailwind CSS 4 and shadcn-svelte (preset `nova`, base color `neutral`).
+- Global theme variables live in `src/app.css`. The chessboard palette is exposed as `--color-board-light`, `--color-board-dark`, `--color-square-*` tokens.
+- Add shadcn components with `npx shadcn-svelte@latest add <name>`; they are generated into `src/lib/components/ui/` using the `#lib` aliases from `components.json`.
+- Prefer semantic classes (`bg-background`, `text-muted-foreground`, `border-border`), the `cn()` helper from `#lib/utils.js`, and existing shadcn components over custom markup. Load the `shadcn-svelte` skill when working on UI.
+
 ## Before finishing
 
 Run the same checks as CI against any code you change:
