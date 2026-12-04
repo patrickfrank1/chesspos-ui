@@ -86,3 +86,16 @@ Then('the move and castling controls share the next row', async ({ page }) => {
 	expect(Math.abs(turn.y - castling.y)).toBeLessThan(12);
 	expect(turn.y).toBeGreaterThan(palette.y + palette.height);
 });
+
+Then(
+	'the board takes at least {int} percent of the viewport height',
+	async ({ page }, percent: number) => {
+		const box = await page.locator('.cm-chessboard').boundingBox();
+		const viewport = page.viewportSize();
+		expect(box).not.toBeNull();
+		expect(viewport).not.toBeNull();
+		if (!box || !viewport) return;
+
+		expect(box.height / viewport.height).toBeGreaterThanOrEqual(percent / 100);
+	}
+);

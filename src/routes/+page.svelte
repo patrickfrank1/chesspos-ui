@@ -181,8 +181,8 @@
 	<Resizable.PaneGroup direction="horizontal">
 		<Resizable.Pane defaultSize={50} minSize={20} class="min-w-0">
 			<div data-testid="left-pane" class="flex h-full min-h-0 flex-col overflow-hidden">
-				<div class="shrink-0 p-3 pb-2">
-					<div class="mx-auto w-full max-w-[66vh]">
+				<div class="shrink-0 p-1 pb-2">
+					<div class="mx-auto w-full max-w-[75vh]">
 						<ChessBoard
 							fen={mode === 'play' ? fen : setupFen}
 							lastMove={mode === 'play' ? lastMove : null}
@@ -194,7 +194,7 @@
 						/>
 					</div>
 
-					<div class="mx-auto mt-1 flex w-full max-w-[66vh] items-center justify-between gap-2">
+					<div class="mx-auto mt-0 flex w-full max-w-[75vh] items-center justify-between gap-2">
 						<p data-testid="game-status" class="text-muted-foreground text-sm" aria-live="polite">
 							{mode === 'play' ? status : 'Editing position'}
 						</p>
@@ -211,10 +211,10 @@
 					</div>
 				</div>
 
-				<div class="min-h-0 flex-1 px-3 pb-3">
+				<div class="min-h-0 flex-1 px-2 pb-2">
 					<Tabs.Root
 						bind:value={tab}
-						class="mx-auto flex h-full min-h-0 w-full max-w-[66vh] flex-col gap-1"
+						class="mx-auto flex h-full min-h-0 w-full max-w-[75vh] flex-col gap-0"
 					>
 						<Tabs.List class="shrink-0">
 							{#if mode === 'play'}

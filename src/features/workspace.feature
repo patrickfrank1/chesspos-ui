@@ -31,3 +31,8 @@ Feature: Workspace panels
     And I switch to setup mode
     Then the white and black piece pickers share one row
     And the move and castling controls share the next row
+
+  Scenario: The board uses most of the available height
+    Given the home page is open
+    When the workspace has rendered
+    Then the board takes at least 68 percent of the viewport height

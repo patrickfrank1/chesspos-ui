@@ -85,7 +85,7 @@
 	}
 </script>
 
-<section data-testid="setup-palette" class="flex flex-col gap-2 rounded-lg border p-3">
+<section data-testid="setup-palette" class="flex flex-col gap-1 rounded-lg border p-2">
 	<div class="flex flex-wrap items-center gap-1">
 		{#each COLORS as color (color)}
 			{#each PIECES as piece (piece.type)}
