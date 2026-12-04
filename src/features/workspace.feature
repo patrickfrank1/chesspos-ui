@@ -17,3 +17,17 @@ Feature: Workspace panels
     And I switch to setup mode
     Then the setup panel is visible
     And the moves panel is hidden
+
+  Scenario: The setup controls fit in the panel
+    Given the home page is open
+    When the workspace has rendered
+    And I switch to setup mode
+    Then the setup panel is visible
+    And the start playing button is visible on screen
+
+  Scenario: The setup controls are laid out compactly
+    Given the home page is open
+    When the workspace has rendered
+    And I switch to setup mode
+    Then the white and black piece pickers share one row
+    And the move and castling controls share the next row

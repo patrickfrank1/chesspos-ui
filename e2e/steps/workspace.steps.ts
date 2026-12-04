@@ -50,3 +50,39 @@ When('I switch to setup mode', async ({ page }) => {
 Then('the setup panel is visible', async ({ page }) => {
 	await expect(page.getByTestId('setup-palette')).toBeVisible();
 });
+
+Then('the start playing button is visible on screen', async ({ page }) => {
+	const button = page.getByTestId('setup-start');
+	await expect(button).toBeVisible();
+
+	const box = await button.boundingBox();
+	const viewport = page.viewportSize();
+	expect(box).not.toBeNull();
+	expect(viewport).not.toBeNull();
+	if (!box || !viewport) return;
+
+	expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+});
+
+Then('the white and black piece pickers share one row', async ({ page }) => {
+	const white = await page.getByTestId('palette-wk').boundingBox();
+	const black = await page.getByTestId('palette-bk').boundingBox();
+	expect(white).not.toBeNull();
+	expect(black).not.toBeNull();
+	if (!white || !black) return;
+
+	expect(Math.abs(white.y - black.y)).toBeLessThan(2);
+});
+
+Then('the move and castling controls share the next row', async ({ page }) => {
+	const palette = await page.getByTestId('palette-wk').boundingBox();
+	const turn = await page.getByTestId('setup-turn-white').boundingBox();
+	const castling = await page.getByTestId('setup-castling-K').boundingBox();
+	expect(palette).not.toBeNull();
+	expect(turn).not.toBeNull();
+	expect(castling).not.toBeNull();
+	if (!palette || !turn || !castling) return;
+
+	expect(Math.abs(turn.y - castling.y)).toBeLessThan(12);
+	expect(turn.y).toBeGreaterThan(palette.y + palette.height);
+});

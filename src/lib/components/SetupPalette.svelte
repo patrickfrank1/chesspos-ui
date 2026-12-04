@@ -42,11 +42,11 @@
 
 	const COLORS: Array<'w' | 'b'> = ['w', 'b'];
 
-	const CASTLING: Array<{ key: keyof CastlingSelection; label: string }> = [
-		{ key: 'K', label: 'White kingside' },
-		{ key: 'Q', label: 'White queenside' },
-		{ key: 'k', label: 'Black kingside' },
-		{ key: 'q', label: 'Black queenside' }
+	const CASTLING: Array<{ key: keyof CastlingSelection; label: string; short: string }> = [
+		{ key: 'K', label: 'White kingside', short: 'K' },
+		{ key: 'Q', label: 'White queenside', short: 'Q' },
+		{ key: 'k', label: 'Black kingside', short: 'k' },
+		{ key: 'q', label: 'Black queenside', short: 'q' }
 	];
 
 	let drag = $state<{ piece: SetupPiece; x: number; y: number } | null>(null);
@@ -85,89 +85,79 @@
 	}
 </script>
 
-<section data-testid="setup-palette" class="flex flex-col gap-3 rounded-lg border p-3">
-	<div class="flex flex-col gap-1">
-		<h2 class="text-sm font-medium">Set up position</h2>
-		<p class="text-muted-foreground text-sm">
-			Drag a piece onto the board, or drag a piece off the board to remove it.
-		</p>
-	</div>
-
-	<div class="flex flex-col gap-2">
+<section data-testid="setup-palette" class="flex flex-col gap-2 rounded-lg border p-3">
+	<div class="flex flex-wrap items-center gap-1">
 		{#each COLORS as color (color)}
-			<div class="flex flex-col gap-1">
-				<span class="text-muted-foreground text-xs">
-					{color === 'w' ? 'White' : 'Black'}
-				</span>
-				<div class="flex flex-wrap gap-1">
-					{#each PIECES as piece (piece.type)}
-						<Button
-							variant="outline"
-							size="icon"
-							class="touch-none text-lg"
-							aria-label={`${color === 'w' ? 'White' : 'Black'} ${piece.name}`}
-							data-testid={`palette-${color}${piece.type}`}
-							onpointerdown={(event: PointerEvent) => startDrag(event, { type: piece.type, color })}
-						>
-							{color === 'w' ? piece.white : piece.black}
-						</Button>
-					{/each}
-				</div>
-			</div>
+			{#each PIECES as piece (piece.type)}
+				<Button
+					variant="outline"
+					size="icon-sm"
+					class="touch-none text-base"
+					aria-label={`${color === 'w' ? 'White' : 'Black'} ${piece.name}`}
+					data-testid={`palette-${color}${piece.type}`}
+					onpointerdown={(event: PointerEvent) => startDrag(event, { type: piece.type, color })}
+				>
+					{color === 'w' ? piece.white : piece.black}
+				</Button>
+			{/each}
+			{#if color === 'w'}
+				<span class="bg-border mx-0.5 h-6 w-px" aria-hidden="true"></span>
+			{/if}
 		{/each}
 	</div>
 
-	<Field.Set>
-		<Field.Legend>Side to move</Field.Legend>
-		<ToggleGroup.Root
-			type="single"
-			variant="outline"
-			size="sm"
-			value={turn}
-			onValueChange={handleTurnChange}
-		>
-			<ToggleGroup.Item value="w" data-testid="setup-turn-white">White</ToggleGroup.Item>
-			<ToggleGroup.Item value="b" data-testid="setup-turn-black">Black</ToggleGroup.Item>
-		</ToggleGroup.Root>
-	</Field.Set>
-
-	<Field.Set>
-		<Field.Legend>Castling rights</Field.Legend>
-		<div class="grid grid-cols-2 gap-2">
-			{#each CASTLING as right (right.key)}
-				<Field.Field orientation="horizontal">
-					<Checkbox
-						id={`castling-${right.key}`}
-						data-testid={`setup-castling-${right.key}`}
-						checked={castling[right.key]}
-						onCheckedChange={(checked: boolean) =>
-							onCastlingChange({ ...castling, [right.key]: checked })}
-					/>
-					<Field.Label for={`castling-${right.key}`} class="font-normal">
-						{right.label}
-					</Field.Label>
-				</Field.Field>
-			{/each}
+	<div class="flex flex-wrap items-center gap-4">
+		<div class="flex items-center gap-2">
+			<span class="text-muted-foreground text-xs">To move</span>
+			<ToggleGroup.Root
+				type="single"
+				variant="outline"
+				size="sm"
+				value={turn}
+				onValueChange={handleTurnChange}
+			>
+				<ToggleGroup.Item value="w" data-testid="setup-turn-white">White</ToggleGroup.Item>
+				<ToggleGroup.Item value="b" data-testid="setup-turn-black">Black</ToggleGroup.Item>
+			</ToggleGroup.Root>
 		</div>
-	</Field.Set>
+
+		<div class="flex items-center gap-2">
+			<span class="text-muted-foreground text-xs">Castling</span>
+			<div class="flex flex-wrap items-center gap-2">
+				{#each CASTLING as right (right.key)}
+					<Field.Field orientation="horizontal" class="w-auto gap-1">
+						<Checkbox
+							id={`castling-${right.key}`}
+							data-testid={`setup-castling-${right.key}`}
+							aria-label={right.label}
+							checked={castling[right.key]}
+							onCheckedChange={(checked: boolean) =>
+								onCastlingChange({ ...castling, [right.key]: checked })}
+						/>
+						<Field.Label for={`castling-${right.key}`} class="text-xs font-normal">
+							{right.short}
+						</Field.Label>
+					</Field.Field>
+				{/each}
+			</div>
+		</div>
+	</div>
 
 	<div class="flex flex-wrap gap-2">
-		<Button variant="outline" size="sm" data-testid="setup-clear" onclick={onClear}>
-			Clear board
-		</Button>
+		<Button variant="outline" size="xs" data-testid="setup-clear" onclick={onClear}>Clear</Button>
 		<Button
 			variant="outline"
-			size="sm"
+			size="xs"
 			data-testid="setup-start-position"
 			onclick={onStartPosition}
 		>
-			Starting position
+			Start position
 		</Button>
-		<Button size="sm" data-testid="setup-start" onclick={onStart}>Start playing</Button>
+		<Button size="xs" data-testid="setup-start" onclick={onStart}>Start playing</Button>
 	</div>
 
 	{#if error}
-		<p data-testid="setup-error" class="text-destructive text-sm">{error}</p>
+		<p data-testid="setup-error" class="text-destructive text-xs">{error}</p>
 	{/if}
 
 	{#if drag}
