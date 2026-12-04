@@ -25,8 +25,11 @@
 		class?: string;
 		interactive?: boolean;
 		movableColor?: 'white' | 'black' | 'both';
+		mode?: 'play' | 'setup';
 		legalMovesFrom?: (square: string) => LegalMove[];
 		onMove?: (move: BoardMove) => boolean;
+		onSetupMove?: (move: BoardMove) => void;
+		onSetupRemove?: (square: string) => void;
 		lastMove?: BoardMove | null;
 	}
 
@@ -36,8 +39,11 @@
 		class: className = '',
 		interactive = true,
 		movableColor = 'both',
+		mode = 'play',
 		legalMovesFrom,
 		onMove,
+		onSetupMove,
+		onSetupRemove,
 		lastMove = null
 	}: Props = $props();
 
@@ -48,6 +54,30 @@
 
 	function handleInput(event: MoveInputEvent) {
 		const chessboard = event.chessboard;
+
+		if (mode === 'setup') {
+			if (event.type === INPUT_EVENT_TYPE.moveInputStarted) {
+				return Boolean(event.piece);
+			}
+
+			if (event.type === INPUT_EVENT_TYPE.validateMoveInput) {
+				const from = event.squareFrom ?? '';
+				const to = event.squareTo ?? '';
+				if (from && to && from !== to) {
+					onSetupMove?.({ from, to });
+				}
+				return true;
+			}
+
+			if (event.type === INPUT_EVENT_TYPE.moveInputCanceled) {
+				if (event.reason === 'movedOutOfBoard' && event.squareFrom) {
+					onSetupRemove?.(event.squareFrom);
+				}
+				return;
+			}
+
+			return;
+		}
 
 		if (event.type === INPUT_EVENT_TYPE.moveInputStarted) {
 			const moves = legalMovesFrom?.(event.squareFrom ?? '') ?? [];

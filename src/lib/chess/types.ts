@@ -1,3 +1,5 @@
+import type { Color, PieceSymbol } from 'chess.js';
+
 export interface BoardMove {
 	from: string;
 	to: string;
@@ -7,4 +9,9 @@ export interface BoardMove {
 export interface LegalMove {
 	to: string;
 	promotion?: string;
+}
+
+export interface SetupPiece {
+	type: PieceSymbol;
+	color: Color;
 }

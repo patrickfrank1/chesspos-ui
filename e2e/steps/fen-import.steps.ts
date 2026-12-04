@@ -4,6 +4,7 @@ import { createBdd } from 'playwright-bdd';
 const { When, Then } = createBdd();
 
 When('I import the text {string}', async ({ page }, text: string) => {
+	await page.getByTestId('tab-import').click();
 	await page.getByTestId('import-input').fill(text);
 	await page.getByTestId('import-button').click();
 });

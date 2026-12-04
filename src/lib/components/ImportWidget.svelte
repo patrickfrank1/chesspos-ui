@@ -42,7 +42,7 @@
 	}
 </script>
 
-<section data-testid="import-widget" class="rounded-lg border p-3">
+<section data-testid="import-widget" class="flex flex-col gap-3 rounded-lg border p-3">
 	<form class="flex flex-col gap-3" onsubmit={handleSubmit}>
 		<Field.Field data-invalid={Boolean(error)}>
 			<Field.Label for="import-text">Import a position</Field.Label>

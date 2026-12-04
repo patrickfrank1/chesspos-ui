@@ -34,7 +34,7 @@ Then('the right half is empty', async ({ page }) => {
 	await expect(rightPane.locator('*')).toHaveCount(0);
 });
 
-When('I drag the divider to the right', async ({ page }) => {
+When('I drag the divider to the left', async ({ page }) => {
 	const board = await page.locator('.cm-chessboard').boundingBox();
 	expect(board).not.toBeNull();
 	if (!board) return;
@@ -50,11 +50,11 @@ When('I drag the divider to the right', async ({ page }) => {
 	const startY = box.y + box.height / 2;
 	await page.mouse.move(startX, startY);
 	await page.mouse.down();
-	await page.mouse.move(startX + 200, startY, { steps: 10 });
+	await page.mouse.move(startX - 200, startY, { steps: 10 });
 	await page.mouse.up();
 });
 
-Then('the board is wider than before', async ({ page }) => {
+Then('the board is narrower than before', async ({ page }) => {
 	const before = boardWidthBefore.get(page);
 	expect(before).toBeDefined();
 	if (before === undefined) return;
@@ -64,5 +64,5 @@ Then('the board is wider than before', async ({ page }) => {
 			const board = await page.locator('.cm-chessboard').boundingBox();
 			return board?.width ?? 0;
 		})
-		.toBeGreaterThan(before);
+		.toBeLessThan(before);
 });

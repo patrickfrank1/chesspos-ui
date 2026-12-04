@@ -4,13 +4,15 @@
 	import ChessBoard from '#lib/components/ChessBoard.svelte';
 	import ImportWidget from '#lib/components/ImportWidget.svelte';
 	import MoveHistory from '#lib/components/MoveHistory.svelte';
+	import SetupPalette from '#lib/components/SetupPalette.svelte';
 	import * as Resizable from '#lib/components/ui/resizable/index.js';
+	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import { GameTree } from '#lib/chess/game-tree.svelte.js';
 	import { validateFenPosition } from '#lib/chess/fen.js';
+	import { SetupPosition, START_FEN, type CastlingSelection } from '#lib/chess/setup.js';
 	import { describeStatus } from '#lib/chess/status.js';
-	import type { BoardMove, LegalMove } from '#lib/chess/types.js';
-
-	const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+	import type { BoardMove, LegalMove, SetupPiece } from '#lib/chess/types.js';
 
 	const requestedFen = page.url.searchParams.get('fen');
 	const startFen =
@@ -18,9 +20,97 @@
 
 	const tree = new GameTree(startFen);
 
+	let mode = $state<'play' | 'setup'>('play');
+	let tab = $state('moves');
 	let fen = $derived(tree.current.fen);
 	let lastMove = $derived(tree.current.move);
 	let status = $derived(describeStatus(new Chess(tree.current.fen)));
+
+	const setupPosition = new SetupPosition();
+	let setupFen = $state(setupPosition.fen);
+	let setupTurn = $state(setupPosition.turn);
+	let setupCastling = $state<CastlingSelection>(setupPosition.castling);
+	let setupError = $state('');
+
+	function syncSetup() {
+		setupFen = setupPosition.fen;
+		setupTurn = setupPosition.turn;
+		setupCastling = setupPosition.castling;
+	}
+
+	function enterSetup() {
+		setupPosition.load(tree.current.fen);
+		setupError = '';
+		syncSetup();
+		mode = 'setup';
+		tab = 'setup';
+	}
+
+	function placePiece(piece: SetupPiece, square: string) {
+		setupPosition.place(piece, square as Square);
+		setupError = '';
+		syncSetup();
+	}
+
+	function setupMove(move: BoardMove) {
+		setupPosition.move(move.from as Square, move.to as Square);
+		setupError = '';
+		syncSetup();
+	}
+
+	function setupRemove(square: string) {
+		setupPosition.remove(square as Square);
+		setupError = '';
+		syncSetup();
+	}
+
+	function changeSetupTurn(turn: 'w' | 'b') {
+		setupPosition.setTurn(turn);
+		setupError = '';
+		syncSetup();
+	}
+
+	function changeSetupCastling(castling: CastlingSelection) {
+		setupPosition.setCastling(castling);
+		setupError = '';
+		syncSetup();
+	}
+
+	function clearSetup() {
+		setupPosition.clear();
+		setupError = '';
+		syncSetup();
+	}
+
+	function restoreStartingPosition() {
+		setupPosition.startPosition();
+		setupError = '';
+		syncSetup();
+	}
+
+	function startPlaying() {
+		const validation = setupPosition.validate();
+		if (!validation.valid) {
+			setupError = validation.error ?? 'Invalid position.';
+			tab = 'setup';
+			return;
+		}
+
+		setupError = '';
+		tree.reset(setupPosition.fen);
+		mode = 'play';
+		tab = 'moves';
+	}
+
+	function changeMode(next: 'play' | 'setup') {
+		if (next === mode) return;
+		if (next === 'setup') enterSetup();
+		else startPlaying();
+	}
+
+	function handleModeChange(value: string) {
+		if (value === 'play' || value === 'setup') changeMode(value);
+	}
 
 	function legalMovesFrom(square: string): LegalMove[] {
 		const chess = new Chess(tree.current.fen);
@@ -49,10 +139,14 @@
 	}
 
 	function importFen(fen: string) {
+		mode = 'play';
+		tab = 'moves';
+		setupError = '';
 		tree.reset(fen);
 	}
 
 	function handleKeydown(event: KeyboardEvent) {
+		if (mode !== 'play') return;
 		if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
 		if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
 
@@ -86,19 +180,75 @@
 
 	<Resizable.PaneGroup direction="horizontal">
 		<Resizable.Pane defaultSize={50} minSize={20} class="min-w-0">
-			<div data-testid="left-pane" class="flex h-full flex-col overflow-y-auto">
-				<div class="flex flex-col gap-2 p-4">
-					<ChessBoard {fen} {lastMove} {legalMovesFrom} onMove={playMove} />
-					<p data-testid="game-status" class="text-muted-foreground text-sm" aria-live="polite">
-						{status}
-					</p>
+			<div data-testid="left-pane" class="flex h-full min-h-0 flex-col overflow-hidden">
+				<div class="shrink-0 p-4 pb-2">
+					<div class="mx-auto w-full max-w-[60vh]">
+						<ChessBoard
+							fen={mode === 'play' ? fen : setupFen}
+							lastMove={mode === 'play' ? lastMove : null}
+							{legalMovesFrom}
+							onMove={playMove}
+							{mode}
+							onSetupMove={setupMove}
+							onSetupRemove={setupRemove}
+						/>
+					</div>
+
+					<div class="mx-auto mt-2 flex w-full max-w-[60vh] items-center justify-between gap-2">
+						<p data-testid="game-status" class="text-muted-foreground text-sm" aria-live="polite">
+							{mode === 'play' ? status : 'Editing position'}
+						</p>
+						<ToggleGroup.Root
+							type="single"
+							variant="outline"
+							size="sm"
+							value={mode}
+							onValueChange={handleModeChange}
+						>
+							<ToggleGroup.Item value="play" data-testid="mode-play">Play</ToggleGroup.Item>
+							<ToggleGroup.Item value="setup" data-testid="mode-setup">Setup</ToggleGroup.Item>
+						</ToggleGroup.Root>
+					</div>
 				</div>
 
-				<div class="px-4 pb-4">
-					<ImportWidget onImportFen={importFen} />
-				</div>
-				<div class="px-4 pb-4">
-					<MoveHistory {tree} />
+				<div class="min-h-0 flex-1 px-4 pb-4">
+					<Tabs.Root
+						bind:value={tab}
+						class="mx-auto flex h-full min-h-0 w-full max-w-[60vh] flex-col"
+					>
+						<Tabs.List class="shrink-0">
+							{#if mode === 'play'}
+								<Tabs.Trigger value="moves" data-testid="tab-moves">Moves</Tabs.Trigger>
+							{:else}
+								<Tabs.Trigger value="setup" data-testid="tab-setup">Setup</Tabs.Trigger>
+							{/if}
+							<Tabs.Trigger value="import" data-testid="tab-import">Import</Tabs.Trigger>
+						</Tabs.List>
+
+						{#if mode === 'play'}
+							<Tabs.Content value="moves" class="min-h-0 overflow-y-auto">
+								<MoveHistory {tree} />
+							</Tabs.Content>
+						{:else}
+							<Tabs.Content value="setup" class="min-h-0 overflow-y-auto">
+								<SetupPalette
+									turn={setupTurn}
+									castling={setupCastling}
+									error={setupError}
+									onPlace={placePiece}
+									onTurnChange={changeSetupTurn}
+									onCastlingChange={changeSetupCastling}
+									onClear={clearSetup}
+									onStartPosition={restoreStartingPosition}
+									onStart={startPlaying}
+								/>
+							</Tabs.Content>
+						{/if}
+
+						<Tabs.Content value="import" class="min-h-0 overflow-y-auto">
+							<ImportWidget onImportFen={importFen} />
+						</Tabs.Content>
+					</Tabs.Root>
 				</div>
 			</div>
 		</Resizable.Pane>
