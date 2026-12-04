@@ -31,14 +31,26 @@ export async function clickSquare(page: Page, square: string) {
 	await page.mouse.click(point.x, point.y);
 }
 
-export async function expectPiece(page: Page, color: string, piece: string, square: string) {
+export function pieceName(color: string, piece: string): string {
 	const code = pieceCodes[piece];
 	if (!code || (color !== 'white' && color !== 'black')) {
 		throw new Error(`Unknown piece: ${color} ${piece}`);
 	}
-	const name = `${color === 'white' ? 'w' : 'b'}${code}`;
+	return `${color === 'white' ? 'w' : 'b'}${code}`;
+}
+
+export async function expectPiece(page: Page, color: string, piece: string, square: string) {
+	const name = pieceName(color, piece);
 
 	await expect(
 		page.locator(`.cm-chessboard .pieces g[data-piece="${name}"][data-square="${square}"]`)
 	).toHaveCount(1);
+}
+
+export async function expectNoPiece(page: Page, color: string, piece: string, square: string) {
+	const name = pieceName(color, piece);
+
+	await expect(
+		page.locator(`.cm-chessboard .pieces g[data-piece="${name}"][data-square="${square}"]`)
+	).toHaveCount(0);
 }
