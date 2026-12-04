@@ -1,0 +1,14 @@
+@e2e
+Feature: Home page layout
+
+  Scenario: The board fills the left half
+    Given the home page is open
+    When the layout has rendered
+    Then the board is in the left half
+    And the right half is empty
+
+  Scenario: The divider resizes the board
+    Given the home page is open
+    When the layout has rendered
+    And I drag the divider to the right
+    Then the board is wider than before
