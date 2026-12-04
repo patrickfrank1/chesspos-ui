@@ -9,9 +9,11 @@
 
 - Board UI: `src/lib/components/ChessBoard.svelte`, a Svelte 5 wrapper around `cm-chessboard` (`fen` and `orientation` props).
 - Position rules and validation: `chess.js`, wrapped by `isValidFen` in `src/lib/chess/fen.ts`.
+- Engine: `stockfish` (Stockfish.js 19, GPL-3.0). Prefer the `lite-single` flavor in the browser; it needs no cross-origin isolation headers.
 - Use these Context7 library IDs when looking up their docs:
   - `/shaack/cm-chessboard` — chessboard rendering, input, extensions
   - `/jhlywa/chess.js` — FEN validation, legal moves, game state
+  - `/nmrugg/stockfish.js` — WASM engine, worker setup, UCI commands
 
 ## Writing tests
 
