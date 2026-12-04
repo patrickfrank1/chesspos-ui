@@ -31,6 +31,11 @@ export class GameTree {
 		this.current = this.root;
 	}
 
+	reset(fen: string): void {
+		this.root = { id: nextId++, move: null, fen, parent: null, children: [] };
+		this.current = this.root;
+	}
+
 	get canGoBack(): boolean {
 		return this.current.parent !== null;
 	}

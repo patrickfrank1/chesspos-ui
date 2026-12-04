@@ -24,6 +24,7 @@
 	"devDependencies": {
 		"@amiceli/vitest-cucumber": "^8.0.1",
 		"@eslint/js": "^10.0.1",
+		"@internationalized/date": "^3.12.4",
 		"@playwright/test": "^1.65.2",
 		"@sveltejs/adapter-auto": "^8.0.1",
 		"@sveltejs/kit": "^3.2.0",
@@ -32,6 +33,7 @@
 		"@testing-library/svelte": "^5.4.2",
 		"@types/node": "^26",
 		"@vitest/coverage-v8": "^5.1.2",
+		"bits-ui": "^2.23.0",
 		"cn": "^0.5.2",
 		"eslint": "^10.15.0",
 		"eslint-config-prettier": "^10.1.8",

@@ -1,0 +1,70 @@
+<script lang="ts">
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import { validateFenPosition } from '#lib/chess/fen.js';
+	import { detectImport } from '#lib/chess/import.js';
+
+	interface Props {
+		onImportFen: (fen: string) => void;
+	}
+
+	let { onImportFen }: Props = $props();
+
+	let text = $state('');
+	let error = $state('');
+
+	function handleSubmit(event: SubmitEvent) {
+		event.preventDefault();
+
+		const value = text.trim();
+		if (!value) {
+			error = 'Paste a FEN to import a position.';
+			return;
+		}
+
+		if (detectImport(value) === 'pgn') {
+			error = 'PGN import is not available yet.';
+			return;
+		}
+
+		const fen = value.split(/\s+/).join(' ');
+		const validation = validateFenPosition(fen);
+
+		if (!validation.valid) {
+			error = validation.error ?? 'Invalid FEN.';
+			return;
+		}
+
+		error = '';
+		text = '';
+		onImportFen(fen);
+	}
+</script>
+
+<section data-testid="import-widget" class="rounded-lg border p-3">
+	<form class="flex flex-col gap-3" onsubmit={handleSubmit}>
+		<Field.Field data-invalid={Boolean(error)}>
+			<Field.Label for="import-text">Import a position</Field.Label>
+			<Field.Description>Paste a FEN to load a position and start a new game.</Field.Description>
+			<Textarea
+				id="import-text"
+				data-testid="import-input"
+				bind:value={text}
+				rows={3}
+				placeholder="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+				aria-invalid={Boolean(error)}
+				oninput={() => (error = '')}
+			/>
+			{#if error}
+				<Field.Error data-testid="import-error">{error}</Field.Error>
+			{/if}
+		</Field.Field>
+
+		<div class="flex justify-end">
+			<Button type="submit" data-testid="import-button" size="sm" disabled={!text.trim()}>
+				Import
+			</Button>
+		</div>
+	</form>
+</section>

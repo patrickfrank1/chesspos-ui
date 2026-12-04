@@ -2,17 +2,19 @@
 	import { Chess, type Square } from 'chess.js';
 	import { page } from '$app/state';
 	import ChessBoard from '#lib/components/ChessBoard.svelte';
+	import ImportWidget from '#lib/components/ImportWidget.svelte';
 	import MoveHistory from '#lib/components/MoveHistory.svelte';
 	import * as Resizable from '#lib/components/ui/resizable/index.js';
 	import { GameTree } from '#lib/chess/game-tree.svelte.js';
-	import { isValidFen } from '#lib/chess/fen.js';
+	import { validateFenPosition } from '#lib/chess/fen.js';
 	import { describeStatus } from '#lib/chess/status.js';
 	import type { BoardMove, LegalMove } from '#lib/chess/types.js';
 
 	const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 	const requestedFen = page.url.searchParams.get('fen');
-	const startFen = requestedFen && isValidFen(requestedFen) ? requestedFen : START_FEN;
+	const startFen =
+		requestedFen && validateFenPosition(requestedFen).valid ? requestedFen : START_FEN;
 
 	const tree = new GameTree(startFen);
 
@@ -44,6 +46,10 @@
 		} catch {
 			return false;
 		}
+	}
+
+	function importFen(fen: string) {
+		tree.reset(fen);
 	}
 
 	function handleKeydown(event: KeyboardEvent) {
@@ -88,7 +94,9 @@
 					</p>
 				</div>
 
-				<div data-testid="import-widget" class="px-4 pb-4"></div>
+				<div class="px-4 pb-4">
+					<ImportWidget onImportFen={importFen} />
+				</div>
 				<div class="px-4 pb-4">
 					<MoveHistory {tree} />
 				</div>

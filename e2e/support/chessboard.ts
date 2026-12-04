@@ -17,6 +17,7 @@ export async function squarePoint(page: Page, square: string) {
 }
 
 export async function dragPiece(page: Page, from: string, to: string) {
+	await page.locator('.cm-chessboard').scrollIntoViewIfNeeded();
 	const start = await squarePoint(page, from);
 	const end = await squarePoint(page, to);
 
@@ -27,6 +28,7 @@ export async function dragPiece(page: Page, from: string, to: string) {
 }
 
 export async function clickSquare(page: Page, square: string) {
+	await page.locator('.cm-chessboard').scrollIntoViewIfNeeded();
 	const point = await squarePoint(page, square);
 	await page.mouse.click(point.x, point.y);
 }

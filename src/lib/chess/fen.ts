@@ -1,11 +1,12 @@
-import { Chess } from 'chess.js';
+import { validateFen } from 'chess.js';
 
-/** Returns true when the FEN describes a legal chess position. */
-export function isValidFen(fen: string): boolean {
-	try {
-		new Chess(fen);
-		return true;
-	} catch {
-		return false;
-	}
+export interface FenValidation {
+	valid: boolean;
+	error?: string;
+}
+
+/** Validates a FEN and returns the first problem chess.js reports. */
+export function validateFenPosition(fen: string): FenValidation {
+	const result = validateFen(fen);
+	return result.ok ? { valid: true } : { valid: false, error: result.error };
 }
