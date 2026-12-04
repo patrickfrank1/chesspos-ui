@@ -10,6 +10,7 @@
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import { GameTree } from '#lib/chess/game-tree.svelte.js';
 	import { validateFenPosition } from '#lib/chess/fen.js';
+	import type { PgnGame } from '#lib/chess/pgn.js';
 	import { SetupPosition, START_FEN, type CastlingSelection } from '#lib/chess/setup.js';
 	import { describeStatus } from '#lib/chess/status.js';
 	import type { BoardMove, LegalMove, SetupPiece } from '#lib/chess/types.js';
@@ -145,6 +146,17 @@
 		tree.reset(fen);
 	}
 
+	function importPgn(game: PgnGame) {
+		mode = 'play';
+		tab = 'moves';
+		setupError = '';
+		tree.reset(game.startFen);
+
+		for (const move of game.moves) {
+			tree.addMove(move);
+		}
+	}
+
 	function handleKeydown(event: KeyboardEvent) {
 		if (mode !== 'play') return;
 		if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
@@ -246,7 +258,7 @@
 						{/if}
 
 						<Tabs.Content value="import" class="min-h-0 overflow-y-auto">
-							<ImportWidget onImportFen={importFen} />
+							<ImportWidget onImportFen={importFen} onImportPgn={importPgn} />
 						</Tabs.Content>
 					</Tabs.Root>
 				</div>

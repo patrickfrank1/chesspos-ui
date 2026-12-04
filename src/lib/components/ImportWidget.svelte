@@ -4,12 +4,14 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { validateFenPosition } from '#lib/chess/fen.js';
 	import { detectImport } from '#lib/chess/import.js';
+	import { parsePgn, type PgnGame } from '#lib/chess/pgn.js';
 
 	interface Props {
 		onImportFen: (fen: string) => void;
+		onImportPgn: (game: PgnGame) => void;
 	}
 
-	let { onImportFen }: Props = $props();
+	let { onImportFen, onImportPgn }: Props = $props();
 
 	let text = $state('');
 	let error = $state('');
@@ -24,7 +26,15 @@
 		}
 
 		if (detectImport(value) === 'pgn') {
-			error = 'PGN import is not available yet.';
+			const parsed = parsePgn(value);
+			if (!parsed.ok) {
+				error = parsed.error;
+				return;
+			}
+
+			error = '';
+			text = '';
+			onImportPgn(parsed.game);
 			return;
 		}
 
@@ -46,7 +56,7 @@
 	<form class="flex flex-col gap-3" onsubmit={handleSubmit}>
 		<Field.Field data-invalid={Boolean(error)}>
 			<Field.Label for="import-text">Import a position</Field.Label>
-			<Field.Description>Paste a FEN to load a position and start a new game.</Field.Description>
+			<Field.Description>Paste a FEN or PGN to load a position or game.</Field.Description>
 			<Textarea
 				id="import-text"
 				data-testid="import-input"
