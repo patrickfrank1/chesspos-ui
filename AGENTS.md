@@ -51,3 +51,16 @@ Given('some precondition', async ({ page }) => {
 ```
 
 Commands: `npm test` (unit, single run), `npm run test:watch`, `npm run test:coverage`, `npm run test:e2e` (runs `bddgen` then Playwright). Generated tests, reports, and coverage output are git-ignored.
+
+## Before finishing
+
+Run the same checks as CI against any code you change:
+
+```bash
+npm run check
+npm run lint
+npm test
+npm run test:e2e
+```
+
+If Playwright reports that Chromium is missing, install it once with `npx playwright install chromium`.
