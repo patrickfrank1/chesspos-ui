@@ -3,7 +3,8 @@ import { defineBddConfig } from 'playwright-bdd';
 
 const testDir = defineBddConfig({
 	features: 'src/**/*.feature',
-	steps: 'e2e/steps/**/*.ts'
+	steps: 'e2e/steps/**/*.ts',
+	tags: '@e2e'
 });
 
 export default defineConfig({

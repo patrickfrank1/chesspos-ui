@@ -5,11 +5,19 @@
 - When writing or editing Svelte components/modules, load the `svelte-code-writer` and `svelte-core-bestpractices` skills and follow them.
 - Follow test-driven development, specifically behaviour-driven development: write the Gherkin scenario (Given/When/Then) as a failing test before implementing any code, then implement until it passes.
 
+## Chess stack
+
+- Board UI: `src/lib/components/ChessBoard.svelte`, a Svelte 5 wrapper around `cm-chessboard` (`fen` and `orientation` props).
+- Position rules and validation: `chess.js`, wrapped by `isValidFen` in `src/lib/chess/fen.ts`.
+- Use these Context7 library IDs when looking up their docs:
+  - `/shaack/cm-chessboard` — chessboard rendering, input, extensions
+  - `/jhlywa/chess.js` — FEN validation, legal moves, game state
+
 ## Writing tests
 
-1. Add a scenario to a `src/**/*.feature` file using Given/When/Then. Features are shared by the unit and E2E layers.
+1. Add a scenario to a `src/**/*.feature` file using Given/When/Then. Tag features that have E2E steps with `@e2e`; untagged features run only at the unit level.
 2. Add or update the unit step definitions in a `src/**/*.test.ts` file.
-3. Add or update the E2E step definitions in `e2e/steps/**/*.ts`.
+3. Add or update the E2E step definitions in `e2e/steps/**/*.ts` for `@e2e` features.
 4. Run the step, watch it fail, then implement the behaviour.
 
 Unit/component tests use `@amiceli/vitest-cucumber` and `@testing-library/svelte`:

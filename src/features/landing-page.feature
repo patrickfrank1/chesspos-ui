@@ -1,3 +1,4 @@
+@e2e
 Feature: Landing page
 
   Scenario: Visitor sees the welcome message
