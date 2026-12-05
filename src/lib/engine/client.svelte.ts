@@ -38,6 +38,7 @@ export class EngineClient {
 	error = $state('');
 	search = $state<SearchState>('idle');
 	lines = $state<AnalysisLine[]>([]);
+	fen = $state('');
 	variant: EngineVariant;
 	engine: Engine;
 
@@ -77,6 +78,7 @@ export class EngineClient {
 	analyse(fen: string, settings: SearchSettings) {
 		if (this.status === 'idle' || this.status === 'error') return;
 
+		this.fen = fen;
 		this.lines = [];
 		this.queued = { fen, settings };
 		this.active = { fen, settings };
@@ -85,7 +87,7 @@ export class EngineClient {
 	}
 
 	pause() {
-		if (this.search !== 'searching') return;
+		if (this.search === 'paused') return;
 
 		this.queued = null;
 		this.search = 'paused';
@@ -111,6 +113,7 @@ export class EngineClient {
 		this.stopping = false;
 		this.queued = null;
 		this.search = 'idle';
+		this.fen = '';
 	}
 
 	private pump() {

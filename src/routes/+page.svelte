@@ -41,6 +41,32 @@
 	let fen = $derived(tree.current.fen);
 	let lastMove = $derived(tree.current.move);
 	let status = $derived(describeStatus(new Chess(tree.current.fen)));
+	let finished = $derived(new Chess(tree.current.fen).isGameOver());
+
+	const ANALYSIS = { depth: 12, multipv: 1 };
+	let wasAnalysing = false;
+
+	// Analysis follows the current position while the Analysis tab is open in
+	// play mode, and pauses in setup mode or on another tab.
+	$effect(() => {
+		const client = engine;
+		if (!client || client.status !== 'ready') return;
+
+		const active = mode === 'play' && rightTab === 'analysis';
+
+		if (!active) {
+			wasAnalysing = false;
+			if (client.search === 'searching') client.pause();
+			return;
+		}
+
+		if (!wasAnalysing) {
+			wasAnalysing = true;
+			if (client.search === 'paused') client.resume();
+		}
+
+		if (client.fen !== fen) client.analyse(fen, ANALYSIS);
+	});
 
 	const setupPosition = new SetupPosition();
 	let setupFen = $state(setupPosition.fen);
@@ -294,7 +320,7 @@
 					</Tabs.List>
 
 					<Tabs.Content value="analysis" class="min-h-0 flex-1 overflow-y-auto">
-						<AnalysisPanel client={engine} />
+						<AnalysisPanel client={engine} {fen} {status} {finished} />
 					</Tabs.Content>
 
 					<Tabs.Content value="explanations" class="min-h-0 flex-1 overflow-y-auto">

@@ -6,8 +6,8 @@ Feature: Engine boot
     When the workspace has rendered
     Then the page reports cross-origin isolation
 
-  Scenario: The engine becomes ready
+  Scenario: The engine starts and analyses
     Given the home page is open
     When the workspace has rendered
-    Then the engine reports that it is ready
+    Then the analysis shows a principal variation
     And the engine is "Stockfish 19 Lite"
