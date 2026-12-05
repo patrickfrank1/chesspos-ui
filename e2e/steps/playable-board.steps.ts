@@ -6,7 +6,7 @@ const { Given, When, Then } = createBdd();
 
 async function openHome(page: Page, url = '/') {
 	await page.goto(url);
-	await expect(page.locator('.cm-chessboard')).toBeVisible();
+	await expect(page.locator('.cm-chessboard')).toBeVisible({ timeout: 30000 });
 }
 
 Given('the home page is open in play mode', async ({ page }) => {

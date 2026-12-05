@@ -18,5 +18,19 @@ export default defineConfig({
 			// See https://svelte.dev/docs/kit/adapters for more information about adapters.
 			adapter: adapter()
 		})
-	]
+	],
+	// Pre-bundle the LLM SDK so a fresh dev server does not reload the page
+	// while the first test is waiting for the board. The Svelte bindings use
+	// runes, so they must stay outside the esbuild optimizer.
+	optimizeDeps: {
+		exclude: ['@ai-sdk/svelte'],
+		include: [
+			'ai',
+			'@ai-sdk/openai',
+			'@ai-sdk/deepseek',
+			'@ai-sdk/moonshotai',
+			'@ai-sdk/zai',
+			'@ai-sdk/openai-compatible'
+		]
+	}
 });

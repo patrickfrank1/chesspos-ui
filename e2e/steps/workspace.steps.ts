@@ -4,7 +4,7 @@ import { createBdd } from 'playwright-bdd';
 const { When, Then } = createBdd();
 
 When('the workspace has rendered', async ({ page }) => {
-	await expect(page.locator('.cm-chessboard')).toBeVisible();
+	await expect(page.locator('.cm-chessboard')).toBeVisible({ timeout: 30000 });
 	await expect(page.getByTestId('tab-moves')).toBeVisible();
 	await expect(page.getByTestId('tab-import')).toBeVisible();
 });

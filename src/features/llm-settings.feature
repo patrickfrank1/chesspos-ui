@@ -1,0 +1,30 @@
+Feature: LLM settings
+
+  Scenario: Use safe defaults
+    Given no saved LLM settings
+    When the LLM settings are loaded
+    Then the provider is "openai"
+    And the model is "gpt-4o-mini"
+    And the engine depth is 20
+    And the system prompt is not empty
+
+  Scenario: Normalize hand-edited settings
+    Given saved LLM settings with an unknown provider and depth 900
+    When the settings are normalized
+    Then the provider is "openai"
+    And the engine depth is 30
+
+  Scenario: Keep the API key out of persisted settings
+    Given LLM settings
+    When the settings are saved
+    Then the stored JSON has no API key
+
+  Scenario: Offer provider defaults
+    Given the provider "deepseek"
+    Then the default model is "deepseek-v4-flash"
+    And the default base URL is "https://api.deepseek.com"
+
+  Scenario: Use a custom provider default
+    Given the provider "custom"
+    Then the default model is ""
+    And the default base URL is ""

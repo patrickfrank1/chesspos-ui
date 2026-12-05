@@ -8,7 +8,7 @@ Given('the board preview page is open', async ({ page }) => {
 });
 
 When('the board has rendered', async ({ page }) => {
-	await expect(page.locator('.cm-chessboard')).toBeVisible();
+	await expect(page.locator('.cm-chessboard')).toBeVisible({ timeout: 30000 });
 });
 
 Then('it shows {int} pieces', async ({ page }, count: number) => {

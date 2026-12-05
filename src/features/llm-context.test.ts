@@ -1,0 +1,136 @@
+import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
+import { expect } from 'vitest';
+import type { AnalysisLine } from '../lib/engine/client.svelte.js';
+import {
+	buildPositionContext,
+	formatMoveHistory,
+	formatPositionContext,
+	type EngineContext,
+	type PositionContext
+} from '../lib/llm/context.js';
+
+const feature = await loadFeature('./llm-context.feature');
+
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const BLACK_TO_MOVE_FEN = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 5';
+
+describeFeature(feature, ({ Scenario }) => {
+	let context: PositionContext;
+	let formatted = '';
+
+	Scenario('Describe a position without engine output', ({ Given, When, Then, And }) => {
+		Given('the starting position with no engine analysis', () => {
+			context = buildPositionContext({
+				fen: START_FEN,
+				rootFen: START_FEN,
+				moves: [],
+				engine: null
+			});
+		});
+
+		When('the position context is built', () => {
+			formatted = formatPositionContext(context);
+		});
+
+		Then('the context has the starting FEN', () => {
+			expect(context.fen).toBe(START_FEN);
+			expect(context.turn).toBe('w');
+		});
+
+		And('the formatted context says no engine analysis was available', () => {
+			expect(formatted).toContain('No engine analysis was available');
+		});
+
+		And('the formatted context contains the key motif facts', () => {
+			expect(formatted).toContain('Key motif facts:');
+			expect(formatted).toContain('Material: White 39, Black 39');
+		});
+
+		And('the formatted context contains structured motif features', () => {
+			expect(formatted).toContain('Structured motif features');
+			expect(formatted).toContain('"MAT-01"');
+		});
+	});
+
+	Scenario('Include the engine evaluation', ({ Given, When, Then, And }) => {
+		Given('the starting position with an engine line', () => {
+			const line: AnalysisLine = {
+				multipv: 1,
+				depth: 20,
+				score: { kind: 'cp', value: 34 },
+				pv: ['e2e4', 'e7e5'],
+				seldepth: 24,
+				nodes: 120_000,
+				nps: 600_000
+			};
+			const engine: EngineContext = {
+				name: 'Stockfish 17',
+				status: 'idle',
+				lines: [line],
+				raw: [
+					'> position fen ' + START_FEN,
+					'< info depth 20 score cp 34 pv e2e4 e7e5',
+					'< bestmove e2e4'
+				]
+			};
+			context = buildPositionContext({
+				fen: START_FEN,
+				rootFen: START_FEN,
+				moves: [],
+				engine
+			});
+		});
+
+		When('the position context is formatted', () => {
+			formatted = formatPositionContext(context);
+		});
+
+		Then('the formatted context includes the engine name', () => {
+			expect(formatted).toContain('Stockfish 17');
+		});
+
+		And('the formatted context includes the score {string}', (_ctx, score: string) => {
+			expect(formatted).toContain(score);
+		});
+
+		And('the formatted context includes the line {string}', (_ctx, line: string) => {
+			expect(formatted).toContain(line);
+		});
+
+		And('the formatted context includes the raw output {string}', (_ctx, raw: string) => {
+			expect(formatted).toContain(raw);
+		});
+	});
+
+	Scenario('Format a move history from White', ({ Given, When, Then }) => {
+		let rootFen = '';
+
+		Given('the root FEN with White to move and move number 1', () => {
+			rootFen = START_FEN;
+		});
+
+		When('the move history is formatted from {string}', (_ctx, moves: string) => {
+			formatted = formatMoveHistory(rootFen, moves.split(' '));
+		});
+
+		Then('the move history reads {string}', (_ctx, expected: string) => {
+			expect(formatted).toBe(expected);
+		});
+	});
+
+	Scenario('Format a move history from Black', ({ Given, When, Then }) => {
+		let rootFen = '';
+
+		Given('the root FEN with Black to move and move number 5', () => {
+			rootFen = BLACK_TO_MOVE_FEN;
+		});
+
+		When('the move history is formatted from {string}', (_ctx, moves: string) => {
+			formatted = formatMoveHistory(rootFen, moves.split(' '));
+		});
+
+		Then('the move history reads {string}', (_ctx, expected: string) => {
+			expect(formatted).toBe(expected);
+		});
+	});
+});

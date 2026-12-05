@@ -5,6 +5,7 @@
 	import EvaluationBar from '#lib/components/EvaluationBar.svelte';
 	import ComingSoon from '#lib/components/ComingSoon.svelte';
 	import AnalysisPanel from '#lib/components/AnalysisPanel.svelte';
+	import ExplanationPanel from '#lib/components/ExplanationPanel.svelte';
 	import ImportWidget from '#lib/components/ImportWidget.svelte';
 	import MoveHistory from '#lib/components/MoveHistory.svelte';
 	import SetupPalette from '#lib/components/SetupPalette.svelte';
@@ -35,6 +36,13 @@
 		saveSettings,
 		type AnalysisSettings
 	} from '#lib/engine/settings.js';
+	import {
+		DEFAULT_LLM_SETTINGS,
+		loadLlmSettings,
+		saveLlmSettings,
+		type LlmSettings
+	} from '#lib/llm/settings.js';
+	import { ExplanationChat } from '#lib/llm/chat.svelte.js';
 	import { onMount } from 'svelte';
 
 	const requestedFen = page.url.searchParams.get('fen');
@@ -42,6 +50,7 @@
 		requestedFen && validateFenPosition(requestedFen).valid ? requestedFen : START_FEN;
 
 	const tree = new GameTree(startFen);
+	const explanationChat = new ExplanationChat();
 
 	let mode = $state<'play' | 'setup'>('play');
 	let tab = $state('moves');
@@ -49,12 +58,20 @@
 	let engine = $state<EngineClient | null>(null);
 	let settings = $state<AnalysisSettings>({ ...DEFAULT_SETTINGS });
 	let settingsReady = $state(false);
+	let llmSettings = $state<LlmSettings>({
+		...DEFAULT_LLM_SETTINGS,
+		engine: { ...DEFAULT_LLM_SETTINGS.engine }
+	});
+	let llmSettingsReady = $state(false);
+	let llmApiKey = $state('');
 	// A move in an analysis line, shown on the board without touching the tree.
 	let preview = $state<PreviewState | null>(null);
 
 	onMount(() => {
 		settings = loadSettings();
 		settingsReady = true;
+		llmSettings = loadLlmSettings();
+		llmSettingsReady = true;
 
 		return () => engine?.dispose();
 	});
@@ -62,6 +79,11 @@
 	$effect(() => {
 		if (!settingsReady) return;
 		saveSettings(settings);
+	});
+
+	$effect(() => {
+		if (!llmSettingsReady) return;
+		saveLlmSettings(llmSettings);
 	});
 
 	// A different engine means a different worker, so the client is rebuilt.
@@ -79,6 +101,15 @@
 	});
 
 	let fen = $derived(tree.current.fen);
+	let moveList = $derived.by(() => {
+		const moves: string[] = [];
+		let node = tree.current;
+		while (node.parent) {
+			if (node.move) moves.unshift(node.move.san);
+			node = node.parent;
+		}
+		return moves;
+	});
 	let lastMove = $derived(tree.current.move);
 	let status = $derived(describeStatus(new Chess(tree.current.fen)));
 	let finished = $derived(new Chess(tree.current.fen).isGameOver());
@@ -104,6 +135,12 @@
 
 	let wasAnalysing = false;
 	let applied: { client: EngineClient; fen: string; key: string } | null = null;
+
+	// The explanation panel can run its own engine settings. Clearing the
+	// analysis marker makes the Analysis tab re-run when it becomes active.
+	function noteLlmAnalysis() {
+		applied = null;
+	}
 
 	// Analysis follows the current position and settings while the Analysis tab
 	// is open in play mode, and pauses in setup mode or on another tab.
@@ -445,8 +482,22 @@
 					</Tabs.Content>
 
 					<Tabs.Content value="explanations" class="min-h-0 flex-1 overflow-y-auto">
-						<ComingSoon
-							description="Position classifications and plain-language explanations will appear here."
+						<ExplanationPanel
+							client={engine}
+							chat={explanationChat.chat}
+							fallbackMode={explanationChat.fallbackMode}
+							{fen}
+							rootFen={tree.root.fen}
+							moves={moveList}
+							active={rightTab === 'explanations'}
+							settings={llmSettings}
+							apiKey={llmApiKey}
+							onchange={(next: LlmSettings, key: string) => {
+								llmSettings = next;
+								llmApiKey = key;
+							}}
+							onreset={() => explanationChat.reset()}
+							onanalysisrequested={noteLlmAnalysis}
 						/>
 					</Tabs.Content>
 

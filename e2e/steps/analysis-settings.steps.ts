@@ -69,7 +69,7 @@ When('I turn on the raw view', async ({ page }) => {
 
 When('I reload the page', async ({ page }) => {
 	await page.reload();
-	await page.locator('.cm-chessboard').waitFor();
+	await page.locator('.cm-chessboard').waitFor({ timeout: 30000 });
 });
 
 Then('the analysis still shows {int} principal variation', async ({ page }, count: number) => {

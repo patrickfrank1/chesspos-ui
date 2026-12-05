@@ -7,7 +7,7 @@ const { Given, When, Then } = createBdd();
 async function openSetup(page: Page, empty: boolean) {
 	await page.setViewportSize({ width: 1280, height: 1100 });
 	await page.goto('/');
-	await expect(page.locator('.cm-chessboard')).toBeVisible();
+	await expect(page.locator('.cm-chessboard')).toBeVisible({ timeout: 30000 });
 
 	await page.getByTestId('mode-setup').click();
 	await expect(page.getByTestId('setup-palette')).toBeVisible();

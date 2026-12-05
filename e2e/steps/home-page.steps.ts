@@ -10,7 +10,7 @@ Given('the home page is open', async ({ page }) => {
 });
 
 When('the layout has rendered', async ({ page }) => {
-	await expect(page.locator('.cm-chessboard')).toBeVisible();
+	await expect(page.locator('.cm-chessboard')).toBeVisible({ timeout: 30000 });
 	await expect(page.getByTestId('left-pane')).toBeVisible();
 	await expect(page.getByTestId('right-pane')).toBeVisible();
 });
