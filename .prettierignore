@@ -18,3 +18,7 @@ skills-lock.json
 /coverage
 /playwright-report
 /test-results
+
+# Wide reference tables and generated fixtures
+/docs/plan/plan_motif_supervised_bottleneck.md
+/src/features/fixtures/
