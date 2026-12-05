@@ -1,14 +1,19 @@
 <script lang="ts">
+	import { getToolName, isToolUIPart } from 'ai';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import BoardHtml from '#lib/components/BoardHtml.svelte';
+	import Markdown from '#lib/components/Markdown.svelte';
 	import LlmSettingsPanel from '#lib/components/LlmSettings.svelte';
 	import type { EngineClient } from '#lib/engine/client.svelte.js';
 	import { formatScore, scoreFromWhite } from '#lib/engine/uci.js';
 	import {
 		buildPositionContext,
+		formatMoveHistory,
 		formatMotifHighlights,
 		formatPositionContext,
-		type EngineContext
+		type EngineContext,
+		type HistoricalPosition
 	} from '#lib/llm/context.js';
 	import { findLlmProvider } from '#lib/llm/providers.js';
 	import type { LlmSettings } from '#lib/llm/settings.js';
@@ -26,9 +31,11 @@
 		active: boolean;
 		settings: LlmSettings;
 		apiKey: string;
+		positionHistory: HistoricalPosition[];
 		onchange: (settings: LlmSettings, apiKey: string) => void;
 		onreset: () => void;
 		ondeletekey: () => void;
+		onrememberposition: (fen: string, moveHistory: string) => void;
 		onanalysisrequested?: () => void;
 	}
 
@@ -42,9 +49,11 @@
 		active,
 		settings,
 		apiKey,
+		positionHistory,
 		onchange,
 		onreset,
 		ondeletekey,
+		onrememberposition,
 		onanalysisrequested
 	}: Props = $props();
 
@@ -187,6 +196,7 @@
 			rootFen,
 			moves,
 			engine: engineSnapshot(),
+			history: positionHistory,
 			motifs: motifState.record,
 			motifError: motifState.error
 		});
@@ -206,6 +216,7 @@
 		if (!message || busy || preparing) return;
 
 		input = '';
+		onrememberposition(fen, formatMoveHistory(rootFen, moves));
 		preparing = true;
 		try {
 			await ensureAnalysis();
@@ -238,12 +249,35 @@
 		}
 	}
 
-	function textParts(message: (typeof chat.messages)[number]) {
-		return message.parts.filter((part) => part.type === 'text');
+	function toolLabel(name: string): string {
+		switch (name) {
+			case 'analyse_position':
+				return 'Engine analysis';
+			case 'get_motifs':
+				return 'Motif summary';
+			case 'render_board':
+				return 'Board';
+			default:
+				return name;
+		}
 	}
 
-	function reasoningParts(message: (typeof chat.messages)[number]) {
-		return message.parts.filter((part) => part.type === 'reasoning');
+	function textOutput(output: unknown): string {
+		if (typeof output === 'string') return output;
+		if (output === null || output === undefined) return '';
+		try {
+			return JSON.stringify(output, null, 2) ?? '';
+		} catch {
+			return 'Tool output unavailable.';
+		}
+	}
+
+	function boardOutputHtml(output: unknown): string {
+		if (typeof output === 'object' && output !== null && 'html' in output) {
+			const html = (output as { html?: unknown }).html;
+			if (typeof html === 'string') return html;
+		}
+		return '';
 	}
 </script>
 
@@ -328,14 +362,31 @@
 						<span class="text-muted-foreground text-[0.65rem] font-medium uppercase tracking-wide">
 							{message.role === 'user' ? 'You' : 'Coach'}
 						</span>
-						{#each textParts(message) as part, index (index)}
-							<div class="text-sm whitespace-pre-wrap">{part.text}</div>
-						{/each}
-						{#each reasoningParts(message) as part, index (index)}
-							<details class="text-muted-foreground text-xs">
-								<summary class="cursor-pointer">Reasoning</summary>
-								<div class="mt-1 whitespace-pre-wrap">{part.text}</div>
-							</details>
+						{#each message.parts as part, index (index)}
+							{#if part.type === 'text'}
+								<Markdown text={part.text} />
+							{:else if part.type === 'reasoning'}
+								<details class="text-muted-foreground text-xs">
+									<summary class="cursor-pointer">Reasoning</summary>
+									<Markdown class="mt-1" text={part.text} />
+								</details>
+							{:else if isToolUIPart(part)}
+								{@const name = getToolName(part)}
+								{#if part.state === 'output-available' && name === 'render_board'}
+									<BoardHtml html={boardOutputHtml(part.output)} />
+								{:else if part.state === 'output-available'}
+									<details class="rounded-md border p-2 text-xs">
+										<summary class="text-muted-foreground cursor-pointer">
+											{toolLabel(name)}
+										</summary>
+										<Markdown class="mt-1" text={textOutput(part.output)} />
+									</details>
+								{:else if part.state === 'output-error'}
+									<p class="text-destructive text-xs">{part.errorText}</p>
+								{:else}
+									<p class="text-muted-foreground text-xs">{toolLabel(name)}…</p>
+								{/if}
+							{/if}
 						{/each}
 					</div>
 				{/each}

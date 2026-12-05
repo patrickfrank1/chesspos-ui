@@ -9,11 +9,17 @@ export interface EngineContext {
 	raw: string[];
 }
 
+export interface HistoricalPosition {
+	fen: string;
+	moveHistory: string;
+}
+
 export interface PositionContextInput {
 	fen: string;
 	rootFen: string;
 	moves: string[];
 	engine: EngineContext | null;
+	history?: HistoricalPosition[];
 	/** Optional precomputed motifs, so engine updates do not re-extract them. */
 	motifs?: MotifRecord | null;
 	motifError?: string;
@@ -45,6 +51,7 @@ export interface PositionContext {
 	turn: 'w' | 'b';
 	moveHistory: string;
 	moves: string[];
+	history: HistoricalPosition[];
 	engine: ContextEngine | null;
 	motifs: MotifRecord | null;
 	motifError?: string;
@@ -140,6 +147,61 @@ function relevantRawLines(raw: string[]): string[] {
 	return selected;
 }
 
+function toContextEngine(engine: EngineContext, turn: 'w' | 'b'): ContextEngine {
+	const lines = engine.lines.map((line): ContextEngineLine => ({
+		multipv: line.multipv,
+		depth: line.depth,
+		score: line.score ? formatScore(scoreFromWhite(line.score, turn)) : null,
+		pv: line.pv,
+		seldepth: line.seldepth,
+		nodes: line.nodes,
+		nps: line.nps,
+		wdl: line.wdl,
+		movesleft: line.movesleft,
+		eps: line.eps
+	}));
+
+	return {
+		name: engine.name,
+		status: engine.status,
+		depth: lines[0]?.depth ?? 0,
+		lines,
+		raw: relevantRawLines(engine.raw)
+	};
+}
+
+export function formatEngineSummary(engine: EngineContext | null, turn: 'w' | 'b'): string {
+	return formatContextEngineSummary(engine ? toContextEngine(engine, turn) : null);
+}
+
+function formatContextEngineSummary(engine: ContextEngine | null): string {
+	if (!engine) {
+		return 'Engine evaluation:\nNo engine analysis was available when this message was sent.';
+	}
+
+	const lines = [
+		'Engine evaluation:',
+		`Engine: ${engine.name || 'unknown'}; status: ${engine.status}; reported depth: ${engine.depth}`
+	];
+	if (engine.lines.length === 0) {
+		lines.push('No engine lines were available when this message was sent.');
+	}
+	for (const line of engine.lines) {
+		const score = line.score ?? 'no score';
+		lines.push(
+			`Line ${line.multipv} (${score}, depth ${line.depth}${line.seldepth !== undefined ? `, seldepth ${line.seldepth}` : ''}): ${line.pv.join(' ') || '(no principal variation)'}`
+		);
+	}
+	if (engine.status === 'searching') {
+		lines.push('The engine search was still running, so the values above are partial.');
+	}
+	if (engine.raw.length > 0) {
+		lines.push('Raw engine output (most recent relevant lines):');
+		lines.push('```', ...engine.raw, '```');
+	}
+	return lines.join('\n');
+}
+
 export function buildPositionContext(input: PositionContextInput): PositionContext {
 	const turn: 'w' | 'b' = input.fen.split(' ')[1] === 'b' ? 'b' : 'w';
 	let motifs: MotifRecord | null;
@@ -160,32 +222,17 @@ export function buildPositionContext(input: PositionContextInput): PositionConte
 
 	let engine: ContextEngine | null = null;
 	if (input.engine) {
-		const lines = input.engine.lines.map((line): ContextEngineLine => ({
-			multipv: line.multipv,
-			depth: line.depth,
-			score: line.score ? formatScore(scoreFromWhite(line.score, turn)) : null,
-			pv: line.pv,
-			seldepth: line.seldepth,
-			nodes: line.nodes,
-			nps: line.nps,
-			wdl: line.wdl,
-			movesleft: line.movesleft,
-			eps: line.eps
-		}));
-		engine = {
-			name: input.engine.name,
-			status: input.engine.status,
-			depth: lines[0]?.depth ?? 0,
-			lines,
-			raw: relevantRawLines(input.engine.raw)
-		};
+		engine = toContextEngine(input.engine, turn);
 	}
+
+	const history = (input.history ?? []).filter((entry) => entry.fen !== input.fen).slice(-6);
 
 	return {
 		fen: input.fen,
 		turn,
 		moveHistory: formatMoveHistory(input.rootFen, input.moves),
 		moves: input.moves,
+		history,
 		engine,
 		motifs,
 		motifError
@@ -279,6 +326,27 @@ function compactMotifs(record: MotifRecord): Record<string, unknown> {
 	return output;
 }
 
+export function formatMotifSummary(record: MotifRecord | null, error?: string): string {
+	const lines: string[] = ['Key motif facts:'];
+	for (const highlight of formatMotifHighlights(record)) {
+		lines.push(`- ${highlight}`);
+	}
+
+	if (record) {
+		lines.push(
+			'',
+			'Structured motif features (per-colour channels are omitted when all zero; global rows are always included):',
+			'```json',
+			JSON.stringify(compactMotifs(record), null, 2),
+			'```'
+		);
+	} else {
+		lines.push('', `Motif features unavailable: ${error ?? 'unknown error'}`);
+	}
+
+	return lines.join('\n');
+}
+
 export function formatPositionContext(context: PositionContext): string {
 	const lines: string[] = [
 		'Current position:',
@@ -288,47 +356,17 @@ export function formatPositionContext(context: PositionContext): string {
 		''
 	];
 
-	if (context.engine) {
-		const engine = context.engine;
-		lines.push('Engine evaluation:');
-		lines.push(
-			`Engine: ${engine.name || 'unknown'}; status: ${engine.status}; reported depth: ${engine.depth}`
-		);
-		if (engine.lines.length === 0) {
-			lines.push('No engine lines were available when this message was sent.');
+	if (context.history.length > 0) {
+		lines.push('Previously discussed positions (for follow-up questions):');
+		for (const entry of context.history) {
+			lines.push(`- FEN: ${entry.fen}`);
+			lines.push(`  Moves: ${entry.moveHistory}`);
 		}
-		for (const line of engine.lines) {
-			const score = line.score ?? 'no score';
-			lines.push(
-				`Line ${line.multipv} (${score}, depth ${line.depth}${line.seldepth !== undefined ? `, seldepth ${line.seldepth}` : ''}): ${line.pv.join(' ') || '(no principal variation)'}`
-			);
-		}
-		if (engine.status === 'searching') {
-			lines.push('The engine search was still running, so the values above are partial.');
-		}
-		if (engine.raw.length > 0) {
-			lines.push('Raw engine output (most recent relevant lines):');
-			lines.push(...engine.raw);
-		}
-	} else {
-		lines.push('Engine evaluation:');
-		lines.push('No engine analysis was available when this message was sent.');
+		lines.push('');
 	}
 
-	lines.push('', 'Key motif facts:');
-	for (const highlight of formatMotifHighlights(context.motifs)) {
-		lines.push(`- ${highlight}`);
-	}
-
-	if (context.motifs) {
-		lines.push(
-			'',
-			'Structured motif features (per-colour channels are omitted when all zero; global rows are always included):',
-			JSON.stringify(compactMotifs(context.motifs), null, 2)
-		);
-	} else {
-		lines.push('', `Motif features unavailable: ${context.motifError ?? 'unknown error'}`);
-	}
+	lines.push(formatContextEngineSummary(context.engine));
+	lines.push('', formatMotifSummary(context.motifs, context.motifError));
 
 	return lines.join('\n');
 }

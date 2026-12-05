@@ -50,5 +50,14 @@ export default defineConfig(
 		rules: {
 			'svelte/no-navigation-without-resolve': 'off'
 		}
+	},
+	{
+		// These components deliberately render sanitized HTML: Markdown output
+		// is passed through DOMPurify, and board HTML is generated locally from
+		// a validated FEN.
+		files: ['src/lib/components/Markdown.svelte', 'src/lib/components/BoardHtml.svelte'],
+		rules: {
+			'svelte/no-at-html-tags': 'off'
+		}
 	}
 );

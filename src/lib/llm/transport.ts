@@ -6,6 +6,7 @@ import {
 	type ChatTransport,
 	type UIMessage
 } from 'ai';
+import { CHESS_TOOLS } from './chess-tools.js';
 import { createLanguageModel } from './model.js';
 import type { LlmProviderId } from './providers.js';
 
@@ -50,10 +51,12 @@ export class DirectModelChatTransport implements ChatTransport<UIMessage> {
 			model,
 			system: body.system,
 			messages: await convertToModelMessages(options.messages),
+			tools: CHESS_TOOLS,
 			abortSignal: options.abortSignal
 		});
 		return toUIMessageStream({
 			stream: result.stream,
+			tools: CHESS_TOOLS,
 			originalMessages: options.messages,
 			onError: (error) => (error instanceof Error ? error.message : 'The LLM request failed.')
 		});

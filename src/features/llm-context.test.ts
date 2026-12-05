@@ -133,4 +133,30 @@ describeFeature(feature, ({ Scenario }) => {
 			expect(formatted).toBe(expected);
 		});
 	});
+
+	Scenario('Include earlier positions for follow-ups', ({ Given, When, Then }) => {
+		Given('the starting position with an earlier position in the chat', () => {
+			context = buildPositionContext({
+				fen: START_FEN,
+				rootFen: START_FEN,
+				moves: [],
+				engine: null,
+				history: [
+					{
+						fen: '4k3/8/8/8/8/8/8/3QK3 w - - 0 1',
+						moveHistory: '1. e4'
+					}
+				]
+			});
+		});
+
+		When('the position context is formatted', () => {
+			formatted = formatPositionContext(context);
+		});
+
+		Then('the formatted context lists the earlier FEN', () => {
+			expect(formatted).toContain('Previously discussed positions');
+			expect(formatted).toContain('4k3/8/8/8/8/8/8/3QK3 w - - 0 1');
+		});
+	});
 });

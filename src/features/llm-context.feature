@@ -25,3 +25,8 @@ Feature: LLM position context
     Given the root FEN with Black to move and move number 5
     When the move history is formatted from "c5 Nf3"
     Then the move history reads "5... c5 6. Nf3"
+
+  Scenario: Include earlier positions for follow-ups
+    Given the starting position with an earlier position in the chat
+    When the position context is formatted
+    Then the formatted context lists the earlier FEN

@@ -47,6 +47,7 @@
 		type LlmSettings
 	} from '#lib/llm/settings.js';
 	import { ExplanationChat } from '#lib/llm/chat.svelte.js';
+	import { ChessToolExecutor } from '#lib/llm/tool-executor.svelte.js';
 	import { onMount } from 'svelte';
 
 	const requestedFen = page.url.searchParams.get('fen');
@@ -58,7 +59,11 @@
 	if (!hasRequestedFen) {
 		loadDefaultGame(tree);
 	}
-	const explanationChat = new ExplanationChat();
+	const toolExecutor = new ChessToolExecutor({
+		getClient: () => engine,
+		getSettings: () => llmSettings
+	});
+	const explanationChat = new ExplanationChat((name, input) => toolExecutor.execute(name, input));
 
 	let mode = $state<'play' | 'setup'>('play');
 	let tab = $state('moves');
@@ -82,7 +87,10 @@
 		llmApiKey = loadLlmApiKey();
 		llmSettingsReady = true;
 
-		return () => engine?.dispose();
+		return () => {
+			engine?.dispose();
+			toolExecutor.dispose();
+		};
 	});
 
 	$effect(() => {
@@ -518,12 +526,15 @@
 							active={rightTab === 'explanations'}
 							settings={llmSettings}
 							apiKey={llmApiKey}
+							positionHistory={explanationChat.positionHistory}
 							onchange={(next: LlmSettings, key: string) => {
 								llmSettings = next;
 								llmApiKey = key;
 							}}
 							onreset={() => explanationChat.reset()}
 							ondeletekey={deleteLlmApiKey}
+							onrememberposition={(positionFen: string, moveHistory: string) =>
+								explanationChat.rememberPosition(positionFen, moveHistory)}
 							onanalysisrequested={noteLlmAnalysis}
 						/>
 					</Tabs.Content>

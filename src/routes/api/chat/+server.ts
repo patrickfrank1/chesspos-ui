@@ -15,6 +15,7 @@ import {
 	ZAI_API_KEY
 } from '$app/env/private';
 import { createLanguageModel, resolveApiKey } from '#lib/llm/model.js';
+import { CHESS_TOOLS } from '#lib/llm/chess-tools.js';
 import type { ChatRequestBody } from '#lib/llm/transport.js';
 import { isLlmProviderId } from '#lib/llm/providers.js';
 
@@ -88,12 +89,14 @@ export async function POST({ request }: { request: Request }): Promise<Response>
 		const result = streamText({
 			model: languageModel,
 			system: body.system,
-			messages: await convertToModelMessages(body.messages)
+			messages: await convertToModelMessages(body.messages),
+			tools: CHESS_TOOLS
 		});
 
 		return createUIMessageStreamResponse({
 			stream: toUIMessageStream({
 				stream: result.stream,
+				tools: CHESS_TOOLS,
 				originalMessages: body.messages,
 				onError: (error) =>
 					error instanceof Error ? error.message : 'The language model request failed.'
