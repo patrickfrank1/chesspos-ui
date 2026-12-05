@@ -2,6 +2,7 @@
 	import { Chess, type Square } from 'chess.js';
 	import { page } from '$app/state';
 	import ChessBoard from '#lib/components/ChessBoard.svelte';
+	import ComingSoon from '#lib/components/ComingSoon.svelte';
 	import ImportWidget from '#lib/components/ImportWidget.svelte';
 	import MoveHistory from '#lib/components/MoveHistory.svelte';
 	import SetupPalette from '#lib/components/SetupPalette.svelte';
@@ -23,6 +24,7 @@
 
 	let mode = $state<'play' | 'setup'>('play');
 	let tab = $state('moves');
+	let rightTab = $state('analysis');
 	let fen = $derived(tree.current.fen);
 	let lastMove = $derived(tree.current.move);
 	let status = $derived(describeStatus(new Chess(tree.current.fen)));
@@ -268,7 +270,31 @@
 		<Resizable.Handle withHandle />
 
 		<Resizable.Pane defaultSize={50} minSize={20} class="min-w-0">
-			<div data-testid="right-pane" class="h-full"></div>
+			<div data-testid="right-pane" class="flex h-full min-h-0 flex-col p-2">
+				<Tabs.Root bind:value={rightTab} class="flex h-full min-h-0 flex-col gap-2">
+					<Tabs.List class="shrink-0">
+						<Tabs.Trigger value="analysis" data-testid="tab-analysis">Analysis</Tabs.Trigger>
+						<Tabs.Trigger value="explanations" data-testid="tab-explanations">
+							Explanations
+						</Tabs.Trigger>
+						<Tabs.Trigger value="search" data-testid="tab-search">Search</Tabs.Trigger>
+					</Tabs.List>
+
+					<Tabs.Content value="analysis" class="min-h-0 flex-1 overflow-y-auto">
+						<ComingSoon title="Analysis" description="Engine analysis is not connected yet." />
+					</Tabs.Content>
+
+					<Tabs.Content value="explanations" class="min-h-0 flex-1 overflow-y-auto">
+						<ComingSoon
+							description="Position classifications and plain-language explanations will appear here."
+						/>
+					</Tabs.Content>
+
+					<Tabs.Content value="search" class="min-h-0 flex-1 overflow-y-auto">
+						<ComingSoon description="Searching similar positions will appear here." />
+					</Tabs.Content>
+				</Tabs.Root>
+			</div>
 		</Resizable.Pane>
 	</Resizable.PaneGroup>
 </main>

@@ -5,7 +5,7 @@ Feature: Home page layout
     Given the home page is open
     When the layout has rendered
     Then the board is in the left half
-    And the right half is empty
+    And the right half shows the Analysis tab
 
   Scenario: The divider resizes the board
     Given the home page is open

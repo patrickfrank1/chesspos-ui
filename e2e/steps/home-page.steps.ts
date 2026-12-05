@@ -27,13 +27,6 @@ Then('the board is in the left half', async ({ page }) => {
 	expect(board.x + board.width).toBeLessThanOrEqual(middle);
 });
 
-Then('the right half is empty', async ({ page }) => {
-	const rightPane = page.getByTestId('right-pane');
-	await expect(rightPane).toBeVisible();
-	await expect(rightPane).toHaveText('');
-	await expect(rightPane.locator('*')).toHaveCount(0);
-});
-
 When('I drag the divider to the left', async ({ page }) => {
 	const board = await page.locator('.cm-chessboard').boundingBox();
 	expect(board).not.toBeNull();
