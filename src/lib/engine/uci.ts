@@ -122,6 +122,20 @@ export function scoreFromWhite(score: Score, turn: 'w' | 'b'): Score {
 		: { kind: 'mate', in: -score.in };
 }
 
+/**
+ * White's share of the evaluation bar, as a win probability. The logistic
+ * scale is the one Lichess uses, which keeps small advantages visible without
+ * letting a large score flatten the bar completely.
+ */
+const WIN_RATE_SCALE = 0.00368208;
+
+export function whiteShare(score: Score | null): number {
+	if (!score) return 0.5;
+	if (score.kind === 'mate') return score.in > 0 ? 1 : score.in < 0 ? 0 : 0.5;
+
+	return 1 / (1 + Math.exp(-WIN_RATE_SCALE * score.value));
+}
+
 export function formatScore(score: Score): string {
 	if (score.kind === 'mate') {
 		return score.in >= 0 ? `M${score.in}` : `-M${Math.abs(score.in)}`;

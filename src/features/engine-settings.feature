@@ -5,6 +5,7 @@ Feature: Analysis settings
     When I load the settings
     Then the engine is "lite"
     And the depth is 12
+    And unlimited depth is off
     And there is 1 line
     And the memory is 64 MB
     And the raw view is off
@@ -22,3 +23,9 @@ Feature: Analysis settings
     And I load the settings
     Then there are 3 lines
     And the raw view is on
+
+  Scenario: Remember unlimited depth
+    Given an empty settings store
+    When I save settings with unlimited depth
+    And I load the settings
+    Then unlimited depth is on

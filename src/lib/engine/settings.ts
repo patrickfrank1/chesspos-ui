@@ -2,7 +2,8 @@ import type { EngineId } from './engines.js';
 
 export interface AnalysisSettings {
 	engine: EngineId;
-	depth: number | 'infinite';
+	depth: number;
+	infinite: boolean;
 	multipv: number;
 	hash: number;
 	threads: number;
@@ -19,6 +20,7 @@ export const THREADS_MAX = 32;
 export const DEFAULT_SETTINGS: AnalysisSettings = {
 	engine: 'lite',
 	depth: 12,
+	infinite: false,
 	multipv: 1,
 	hash: 64,
 	threads: 1,
@@ -53,7 +55,8 @@ export function normalizeSettings(value: unknown): AnalysisSettings {
 
 	return {
 		engine: input.engine === 'full' ? 'full' : 'lite',
-		depth: input.depth === 'infinite' ? 'infinite' : snap(input.depth, DEPTH_OPTIONS, 12),
+		depth: snap(input.depth, DEPTH_OPTIONS, 12),
+		infinite: input.infinite === true,
 		multipv: snap(input.multipv, MULTIPV_OPTIONS, 1),
 		hash: snap(input.hash, HASH_OPTIONS, 64),
 		threads: clamp(input.threads, 1, THREADS_MAX, 1),

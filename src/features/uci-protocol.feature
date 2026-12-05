@@ -25,6 +25,16 @@ Feature: UCI protocol
     When the score is shown from White's point of view
     Then it reads "M3"
 
+  Scenario: Share the evaluation bar
+    Given a centipawn score of 400
+    When the white share is computed
+    Then the white share is 81 percent
+
+  Scenario: A mate fills the evaluation bar
+    Given a mate score of 3
+    When the white share is computed
+    Then the white share is 100 percent
+
   Scenario: Read the engine options
     Given the UCI line "option name Threads type spin default 1 min 1 max 32"
     When the line is parsed

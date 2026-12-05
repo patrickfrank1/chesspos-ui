@@ -2,6 +2,7 @@
 	import { Chess, type Square } from 'chess.js';
 	import { page } from '$app/state';
 	import ChessBoard from '#lib/components/ChessBoard.svelte';
+	import EvaluationBar from '#lib/components/EvaluationBar.svelte';
 	import ComingSoon from '#lib/components/ComingSoon.svelte';
 	import AnalysisPanel from '#lib/components/AnalysisPanel.svelte';
 	import ImportWidget from '#lib/components/ImportWidget.svelte';
@@ -15,12 +16,12 @@
 	import type { PgnGame } from '#lib/chess/pgn.js';
 	import { SetupPosition, START_FEN, type CastlingSelection } from '#lib/chess/setup.js';
 	import { describeStatus } from '#lib/chess/status.js';
+	import { scoreFromWhite, type Score } from '#lib/engine/uci.js';
 	import type { BoardMove, LegalMove, SetupPiece } from '#lib/chess/types.js';
 	import { EngineClient } from '#lib/engine/client.svelte.js';
 	import { findEngine } from '#lib/engine/engines.js';
 	import {
 		DEFAULT_SETTINGS,
-		THREADS_MAX,
 		loadSettings,
 		saveSettings,
 		type AnalysisSettings
@@ -38,13 +39,13 @@
 	let rightTab = $state('analysis');
 	let engine = $state<EngineClient | null>(null);
 	let settings = $state<AnalysisSettings>({ ...DEFAULT_SETTINGS });
-	let threadsMax = $state(THREADS_MAX);
 	let settingsReady = $state(false);
 
 	onMount(() => {
 		settings = loadSettings();
-		threadsMax = Math.min(THREADS_MAX, navigator.hardwareConcurrency || 1);
 		settingsReady = true;
+
+		return () => engine?.dispose();
 	});
 
 	$effect(() => {
@@ -53,18 +54,29 @@
 	});
 
 	// A different engine means a different worker, so the client is rebuilt.
+	// The guard matters because replacing the settings object re-runs this
+	// effect even when the engine has not changed.
 	$effect(() => {
-		const client = new EngineClient(findEngine(settings.engine), crossOriginIsolated);
+		const engineId = settings.engine;
+		if (engine?.engine.id === engineId) return;
+
+		engine?.dispose();
+		const client = new EngineClient(findEngine(engineId), crossOriginIsolated);
 		client.start();
 		engine = client;
-
-		return () => client.dispose();
 	});
 
 	let fen = $derived(tree.current.fen);
 	let lastMove = $derived(tree.current.move);
 	let status = $derived(describeStatus(new Chess(tree.current.fen)));
 	let finished = $derived(new Chess(tree.current.fen).isGameOver());
+	let evalScore = $derived.by<Score | null>(() => {
+		const line = engine?.lines[0];
+		if (!line?.score) return null;
+
+		const turn: 'w' | 'b' = tree.current.fen.split(' ')[1] === 'b' ? 'b' : 'w';
+		return scoreFromWhite(line.score, turn);
+	});
 
 	let wasAnalysing = false;
 	let applied: { client: EngineClient; fen: string; key: string } | null = null;
@@ -88,11 +100,11 @@
 			if (client.search === 'paused') client.resume();
 		}
 
-		const key = `${settings.depth}|${settings.multipv}|${settings.hash}|${settings.threads}`;
+		const key = `${settings.infinite ? 'infinite' : settings.depth}|${settings.multipv}|${settings.hash}|${settings.threads}`;
 		if (!applied || applied.client !== client || applied.fen !== fen || applied.key !== key) {
 			applied = { client, fen, key };
 			client.analyse(fen, {
-				depth: settings.depth,
+				depth: settings.infinite ? 'infinite' : settings.depth,
 				multipv: settings.multipv,
 				hash: settings.hash,
 				threads: settings.threads
@@ -271,16 +283,21 @@
 		<Resizable.Pane defaultSize={50} minSize={20} class="min-w-0">
 			<div data-testid="left-pane" class="flex h-full min-h-0 flex-col overflow-hidden">
 				<div class="shrink-0 p-1 pb-2">
-					<div class="mx-auto w-full max-w-[75vh]">
-						<ChessBoard
-							fen={mode === 'play' ? fen : setupFen}
-							lastMove={mode === 'play' ? lastMove : null}
-							{legalMovesFrom}
-							onMove={playMove}
-							{mode}
-							onSetupMove={setupMove}
-							onSetupRemove={setupRemove}
-						/>
+					<div class="mx-auto flex w-full max-w-[75vh] items-stretch gap-2">
+						<div class="min-w-0 flex-1">
+							<ChessBoard
+								fen={mode === 'play' ? fen : setupFen}
+								lastMove={mode === 'play' ? lastMove : null}
+								{legalMovesFrom}
+								onMove={playMove}
+								{mode}
+								onSetupMove={setupMove}
+								onSetupRemove={setupRemove}
+							/>
+						</div>
+						{#if mode === 'play'}
+							<EvaluationBar score={evalScore} />
+						{/if}
 					</div>
 
 					<div class="mx-auto mt-0 flex w-full max-w-[75vh] items-center justify-between gap-2">
@@ -362,7 +379,6 @@
 							{status}
 							{finished}
 							{settings}
-							{threadsMax}
 							onchange={applySettings}
 						/>
 					</Tabs.Content>

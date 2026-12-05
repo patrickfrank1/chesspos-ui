@@ -22,6 +22,11 @@ Feature: Analysis view
     When I resume the analysis
     Then the analysis is searching
 
+  Scenario: Show the evaluation bar
+    Given the home page is open in play mode
+    When the analysis shows a principal variation
+    Then the board has an evaluation bar
+
   Scenario: A finished game shows its result
     Given the home page is open with the FEN "7k/6Q1/6K1/8/8/8/8/8 b - - 0 1"
     When I open the Analysis tab

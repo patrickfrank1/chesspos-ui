@@ -1,4 +1,5 @@
-import { selectVariant, type Engine, type EngineVariant } from './engines.js';
+import { downloadWasm, type DownloadProgress } from './download.js';
+import { engineAssets, selectVariant, type Engine, type EngineVariant } from './engines.js';
 import { parseUciLine, type Score, type UciInfo } from './uci.js';
 import { createEngineWorker, type SpawnWorker, type WorkerLike } from './worker.js';
 
@@ -41,6 +42,8 @@ export class EngineClient {
 	search = $state<SearchState>('idle');
 	lines = $state<AnalysisLine[]>([]);
 	raw = $state<string[]>([]);
+	download = $state<DownloadProgress | null>(null);
+	maxThreads = $state(1);
 	fen = $state('');
 	variant: EngineVariant;
 	engine: Engine;
@@ -48,6 +51,9 @@ export class EngineClient {
 	private isolated: boolean;
 	private spawn: SpawnWorker | undefined;
 	private worker: WorkerLike | null = null;
+	private starting = false;
+	private disposed = false;
+	private wasmBlob: string | null = null;
 	private engineSearching = false;
 	private stopping = false;
 	private queued: SearchRequest | null = null;
@@ -61,12 +67,46 @@ export class EngineClient {
 	}
 
 	start() {
-		if (this.worker) return;
+		if (this.disposed || this.worker || this.starting) return;
 
+		this.starting = true;
 		this.status = 'loading';
 		this.error = '';
+		this.download = null;
 
-		const worker = createEngineWorker(this.engine, this.isolated, this.spawn);
+		const assets = engineAssets(this.engine, this.isolated);
+
+		// Tests inject the worker; the real engine downloads the binary first so
+		// the panel can show how far along it is.
+		if (this.spawn) {
+			this.launch(assets.script, assets.wasm);
+			return;
+		}
+
+		this.download = { loaded: 0, total: 0 };
+		downloadWasm(assets.wasm, (progress) => {
+			this.download = progress;
+		})
+			.then((blobUrl) => {
+				this.wasmBlob = blobUrl;
+				this.launch(assets.script, blobUrl);
+			})
+			.catch((error: unknown) => {
+				if (this.disposed) return;
+
+				this.starting = false;
+				this.download = null;
+				this.fail(error instanceof Error ? error.message : 'The engine download failed.');
+			});
+	}
+
+	private launch(script: string, wasm: string) {
+		if (this.disposed) {
+			this.releaseWasm();
+			return;
+		}
+
+		const worker = createEngineWorker({ script, wasm }, this.spawn);
 		this.worker = worker;
 
 		worker.onmessage = (event) => this.handleLine(String(event.data));
@@ -110,8 +150,11 @@ export class EngineClient {
 	}
 
 	dispose() {
+		this.disposed = true;
 		this.worker?.terminate();
 		this.worker = null;
+		this.starting = false;
+		this.releaseWasm();
 		this.engineSearching = false;
 		this.stopping = false;
 		this.queued = null;
@@ -159,11 +202,18 @@ export class EngineClient {
 				break;
 			case 'readyok':
 				this.status = 'ready';
+				this.download = null;
+				this.releaseWasm();
 				this.pump();
 				break;
 			case 'info':
 				if (this.engineSearching && !this.stopping && this.search === 'searching') {
 					this.merge(event.info);
+				}
+				break;
+			case 'option':
+				if (event.option.name === 'Threads' && event.option.max !== undefined) {
+					this.maxThreads = Math.min(event.option.max, 32);
 				}
 				break;
 			case 'bestmove':
@@ -219,8 +269,18 @@ export class EngineClient {
 		this.raw = [...this.raw, `${direction} ${line}`].slice(-300);
 	}
 
+	private releaseWasm() {
+		if (this.wasmBlob) {
+			URL.revokeObjectURL(this.wasmBlob);
+			this.wasmBlob = null;
+		}
+	}
+
 	private fail(message: string) {
 		this.error = message;
 		this.status = 'error';
+		this.starting = false;
+		this.download = null;
+		this.releaseWasm();
 	}
 }

@@ -12,6 +12,14 @@ Feature: Engine options and log
     Then the worker receives the memory option
     And the worker has not asked for threads
 
+  Scenario: Read the thread limit from the engine
+    Given a fake engine that allows 32 threads
+    Then the thread limit is 32
+
+  Scenario: Never offer more than 32 threads
+    Given a fake engine that allows 64 threads
+    Then the thread limit is 32
+
   Scenario: Keep the raw engine output
     Given a ready fake engine
     When the engine sends "info depth 1 multipv 1 pv e2e4"

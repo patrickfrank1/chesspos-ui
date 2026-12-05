@@ -12,9 +12,12 @@ class FakeEngine {
 	hash = 0;
 	threads = 0;
 
-	constructor(isolated = false) {
+	constructor(isolated = false, maxThreads?: number) {
 		this.client = new EngineClient(findEngine('lite'), isolated, () => this.worker);
 		this.client.start();
+		if (maxThreads !== undefined) {
+			this.worker.send(`option name Threads type spin default 1 min 1 max ${maxThreads}`);
+		}
 		this.worker.send('uciok');
 		this.worker.send('readyok');
 	}
@@ -69,6 +72,30 @@ describeFeature(feature, ({ Scenario }) => {
 
 		And('the worker has not asked for threads', () => {
 			expect(engine.worker.sent.some((line) => line.includes('Threads'))).toBe(false);
+		});
+	});
+
+	Scenario('Read the thread limit from the engine', ({ Given, Then }) => {
+		let engine: FakeEngine;
+
+		Given('a fake engine that allows {int} threads', (_ctx, max: number) => {
+			engine = new FakeEngine(true, max);
+		});
+
+		Then('the thread limit is {int}', (_ctx, max: number) => {
+			expect(engine.client.maxThreads).toBe(max);
+		});
+	});
+
+	Scenario('Never offer more than 32 threads', ({ Given, Then }) => {
+		let engine: FakeEngine;
+
+		Given('a fake engine that allows {int} threads', (_ctx, max: number) => {
+			engine = new FakeEngine(true, max);
+		});
+
+		Then('the thread limit is {int}', (_ctx, max: number) => {
+			expect(engine.client.maxThreads).toBe(max);
 		});
 	});
 

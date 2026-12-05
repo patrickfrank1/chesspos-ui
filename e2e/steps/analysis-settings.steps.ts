@@ -1,7 +1,9 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 
 const { When, Then } = createBdd();
+
+const wasmRequests = new WeakMap<Page, number>();
 
 When('I choose the {word} engine', async ({ page }, engine: string) => {
 	await page.getByTestId('engine-select').click();
@@ -18,8 +20,31 @@ When('I set the number of lines to {int}', async ({ page }, lines: number) => {
 });
 
 When('I choose unlimited depth', async ({ page }) => {
-	await page.getByTestId('setting-depth').click();
-	await page.getByTestId('depth-infinite').click();
+	await page.getByTestId('setting-infinite').click();
+});
+
+When('I apply the settings', async ({ page }) => {
+	await page.getByTestId('settings-apply').click();
+	await expect(page.getByTestId('settings-apply')).not.toBeVisible();
+});
+
+When('I close the analysis settings', async ({ page }) => {
+	await page.keyboard.press('Escape');
+	await expect(page.getByTestId('settings-apply')).not.toBeVisible();
+});
+
+When('I change the thread count to {int}', async ({ page }, threads: number) => {
+	wasmRequests.set(page, 0);
+	page.on('request', (request) => {
+		if (request.url().includes('.wasm')) {
+			wasmRequests.set(page, (wasmRequests.get(page) ?? 0) + 1);
+		}
+	});
+
+	const input = page.getByTestId('setting-threads');
+	await input.fill(String(threads));
+	await input.blur();
+	await expect(input).toHaveValue(String(threads));
 });
 
 When('I turn on the raw view', async ({ page }) => {
@@ -31,10 +56,29 @@ When('I reload the page', async ({ page }) => {
 	await page.locator('.cm-chessboard').waitFor();
 });
 
+Then('the analysis still shows {int} principal variation', async ({ page }, count: number) => {
+	await expect
+		.poll(async () => page.getByTestId('analysis-line').count(), { timeout: 5000 })
+		.toBe(count);
+});
+
 Then('the analysis shows {int} principal variations', async ({ page }, count: number) => {
 	await expect
 		.poll(async () => page.getByTestId('analysis-line').count(), { timeout: 30000 })
 		.toBe(count);
+});
+
+Then('the engine is not downloaded again', async ({ page }) => {
+	await page.waitForTimeout(1200);
+	expect(wasmRequests.get(page) ?? 0).toBe(0);
+});
+
+Then('the thread input allows {int} threads', async ({ page }, count: number) => {
+	await expect(page.getByTestId('setting-threads')).toHaveAttribute('max', String(count));
+});
+
+Then('the thread input shows {int}', async ({ page }, count: number) => {
+	await expect(page.getByTestId('setting-threads')).toHaveValue(String(count));
 });
 
 Then('the depth keeps increasing', async ({ page }) => {

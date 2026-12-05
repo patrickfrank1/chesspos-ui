@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { Progress } from '#lib/components/ui/progress/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
 	import EngineSettings from '#lib/components/EngineSettings.svelte';
 	import type { EngineClient } from '#lib/engine/client.svelte.js';
+	import { downloadPercent } from '#lib/engine/download.js';
 	import { ENGINES, findEngine, variantLabel } from '#lib/engine/engines.js';
 	import { replayPv } from '#lib/engine/pv.js';
 	import type { AnalysisSettings } from '#lib/engine/settings.js';
@@ -14,16 +16,16 @@
 		status: string;
 		finished: boolean;
 		settings: AnalysisSettings;
-		threadsMax: number;
 		onchange: (settings: AnalysisSettings) => void;
 	}
 
-	let { client, fen, status, finished, settings, threadsMax, onchange }: Props = $props();
+	let { client, fen, status, finished, settings, onchange }: Props = $props();
 
 	let turn = $derived<'w' | 'b'>(fen.split(' ')[1] === 'b' ? 'b' : 'w');
 	let best = $derived(client && client.lines.length > 0 ? client.lines[0] : null);
 	let threadsAvailable = $derived(client?.variant === 'multi');
-	let state = $derived(
+	let threadsMax = $derived(client?.maxThreads ?? 1);
+	let engineState = $derived(
 		client === null
 			? 'starting'
 			: client.status === 'error'
@@ -35,6 +37,20 @@
 						: client.search
 	);
 	let canToggle = $derived(client !== null && client.status === 'ready' && !finished);
+	let percent = $derived.by(() => downloadPercent(client?.download ?? null));
+	let rawElement: HTMLPreElement | null = $state(null);
+	let followRaw = $state(true);
+
+	$effect(() => {
+		// Reading the log length keeps the scroll pinned as lines arrive.
+		void client?.raw.length;
+		if (followRaw && rawElement) rawElement.scrollTop = rawElement.scrollHeight;
+	});
+
+	function followOutput() {
+		if (!rawElement) return;
+		followRaw = rawElement.scrollHeight - rawElement.scrollTop - rawElement.clientHeight < 8;
+	}
 	let scoreText = $derived(best?.score ? formatScore(scoreFromWhite(best.score, turn)) : '—');
 	let timeText = $derived(best?.time !== undefined ? `${(best.time / 1000).toFixed(2)}s` : '—');
 
@@ -107,13 +123,27 @@
 			{:else if client.status === 'error'}
 				<span class="text-destructive">Engine error: {client.error}</span>
 			{:else}
-				{client.engine.name} ({variantLabel(client.variant)}) · {state}
+				{client.engine.name} ({variantLabel(client.variant)}) · {engineState}
 			{/if}
 		</p>
 	</header>
 
-	{#if client === null || client.status === 'loading'}
-		<p class="text-muted-foreground text-sm" data-testid="analysis-thinking">Loading the engine…</p>
+	{#if client === null}
+		<p class="text-muted-foreground text-sm" data-testid="analysis-thinking">
+			Starting the engine…
+		</p>
+	{:else if client.status === 'loading'}
+		{#if percent !== null}
+			<div class="flex items-center gap-2" data-testid="engine-progress">
+				<Progress value={percent} class="h-1.5 flex-1" />
+				<span class="text-muted-foreground text-xs tabular-nums">{percent}%</span>
+			</div>
+			<p class="text-muted-foreground text-sm">Downloading {client.engine.name}…</p>
+		{:else}
+			<p class="text-muted-foreground text-sm" data-testid="analysis-thinking">
+				Starting the engine…
+			</p>
+		{/if}
 	{:else if client.status === 'error'}
 		<p class="text-muted-foreground text-sm">
 			Analysis is unavailable while the engine is not running.
@@ -121,18 +151,21 @@
 	{:else if finished}
 		<p class="text-sm" data-testid="analysis-finished">{status}</p>
 	{:else if best}
-		<dl class="grid shrink-0 grid-cols-3 gap-2">
-			<div>
+		<dl
+			class="flex shrink-0 flex-wrap items-baseline gap-x-5 gap-y-1 text-sm"
+			data-testid="analysis-stats"
+		>
+			<div class="flex items-baseline gap-1">
 				<dt class="text-muted-foreground text-xs">Depth</dt>
-				<dd class="text-sm tabular-nums" data-testid="analysis-depth">{best.depth}</dd>
+				<dd class="tabular-nums" data-testid="analysis-depth">{best.depth}</dd>
 			</div>
-			<div>
+			<div class="flex items-baseline gap-1">
 				<dt class="text-muted-foreground text-xs">Eval</dt>
-				<dd class="text-sm tabular-nums" data-testid="analysis-score">{scoreText}</dd>
+				<dd class="tabular-nums" data-testid="analysis-score">{scoreText}</dd>
 			</div>
-			<div>
+			<div class="flex items-baseline gap-1">
 				<dt class="text-muted-foreground text-xs">Time</dt>
-				<dd class="text-sm tabular-nums" data-testid="analysis-time">{timeText}</dd>
+				<dd class="tabular-nums" data-testid="analysis-time">{timeText}</dd>
 			</div>
 		</dl>
 
@@ -150,7 +183,7 @@
 						<span class="w-14 shrink-0 tabular-nums">
 							{line.score ? formatScore(scoreFromWhite(line.score, turn)) : '—'}
 						</span>
-						<span data-testid="analysis-moves" class="min-w-0">
+						<span data-testid="analysis-moves" class="h-15 min-w-0 overflow-y-auto">
 							{replayPv(client.fen, line.pv)}
 						</span>
 					</li>
@@ -159,8 +192,10 @@
 
 			{#if settings.raw}
 				<pre
+					bind:this={rawElement}
+					onscroll={followOutput}
 					data-testid="raw-log"
-					class="bg-muted shrink-0 rounded-md p-2 text-xs whitespace-pre-wrap">{client.raw.join(
+					class="bg-muted min-h-40 flex-1 overflow-y-auto rounded-md p-2 text-xs whitespace-pre-wrap">{client.raw.join(
 						'\n'
 					)}</pre>
 			{/if}

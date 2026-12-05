@@ -47,7 +47,7 @@ Confirmed with the user:
 Defaults, not separately confirmed:
 
 - Default memory is 64 MB, with a range of 16 to 512 MB. Stockfish's own default is 16 MB.
-- Default threads is 1, with a range up to the number of cores (at most 32).
+- Default threads is 1, with a range up to the maximum the engine reports (at most 32).
 - Lines can be set from 1 to 5, although the engine accepts up to 256.
 - Analysis starts by itself when the Analysis tab is open in play mode, and pauses in setup mode.
 - Playing a move, navigating the history, or importing a game restarts the analysis on the new position.

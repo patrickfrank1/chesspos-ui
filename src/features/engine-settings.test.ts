@@ -39,6 +39,10 @@ describeFeature(feature, ({ Scenario }) => {
 			expect(settings.engine).toBe(engine);
 		});
 
+		And('unlimited depth is off', () => {
+			expect(settings.infinite).toBe(false);
+		});
+
 		And('the depth is {int}', (_ctx, depth: number) => {
 			expect(settings.depth).toBe(depth);
 		});
@@ -109,6 +113,27 @@ describeFeature(feature, ({ Scenario }) => {
 
 		And('the raw view is on', () => {
 			expect(settings.raw).toBe(true);
+		});
+	});
+
+	Scenario('Remember unlimited depth', ({ Given, When, Then, And }) => {
+		const storage = new MemoryStorage();
+		let settings: AnalysisSettings;
+
+		Given('an empty settings store', () => {
+			expect(storage.getItem(SETTINGS_KEY)).toBeNull();
+		});
+
+		When('I save settings with unlimited depth', () => {
+			saveSettings({ ...DEFAULT_SETTINGS, infinite: true }, storage);
+		});
+
+		And('I load the settings', () => {
+			settings = loadSettings(storage);
+		});
+
+		Then('unlimited depth is on', () => {
+			expect(settings.infinite).toBe(true);
 		});
 	});
 });

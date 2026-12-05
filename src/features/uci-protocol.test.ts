@@ -4,6 +4,7 @@ import {
 	formatScore,
 	parseUciLine,
 	scoreFromWhite,
+	whiteShare,
 	type Score,
 	type UciEvent,
 	type UciInfo
@@ -109,6 +110,40 @@ describeFeature(feature, ({ Scenario }) => {
 
 		Then('it reads {string}', (_ctx, expected: string) => {
 			expect(text).toBe(expected);
+		});
+	});
+
+	Scenario('Share the evaluation bar', ({ Given, When, Then }) => {
+		let score: Score;
+		let share = 0;
+
+		Given('a centipawn score of {int}', (_ctx, value: number) => {
+			score = { kind: 'cp', value };
+		});
+
+		When('the white share is computed', () => {
+			share = whiteShare(score);
+		});
+
+		Then('the white share is {int} percent', (_ctx, percent: number) => {
+			expect(Math.round(share * 100)).toBe(percent);
+		});
+	});
+
+	Scenario('A mate fills the evaluation bar', ({ Given, When, Then }) => {
+		let score: Score;
+		let share = 0;
+
+		Given('a mate score of {int}', (_ctx, value: number) => {
+			score = { kind: 'mate', in: value };
+		});
+
+		When('the white share is computed', () => {
+			share = whiteShare(score);
+		});
+
+		Then('the white share is {int} percent', (_ctx, percent: number) => {
+			expect(Math.round(share * 100)).toBe(percent);
 		});
 	});
 

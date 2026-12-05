@@ -43,6 +43,20 @@ Then('the analysis is searching', async ({ page }) => {
 	await expect(page.getByTestId('engine-status')).toHaveText(/searching/i);
 });
 
+Then('the board has an evaluation bar', async ({ page }) => {
+	const bar = page.getByTestId('eval-bar');
+	await expect(bar).toBeVisible();
+	await expect(bar.getByTestId('eval-fill')).toHaveAttribute('style', /height: \d+(\.\d+)?%/);
+
+	const board = await page.locator('.cm-chessboard').boundingBox();
+	const box = await bar.boundingBox();
+	expect(board).not.toBeNull();
+	expect(box).not.toBeNull();
+	if (!board || !box) return;
+
+	expect(box.x).toBeGreaterThanOrEqual(board.x + board.width);
+});
+
 Then('the analysis shows {string}', async ({ page }, text: string) => {
 	await expect(page.getByTestId('analysis-panel').getByText(text)).toBeVisible({ timeout: 30000 });
 });
