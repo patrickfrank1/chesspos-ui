@@ -28,3 +28,6 @@ vite.config.ts.timestamp-*
 /coverage
 /playwright-report
 /test-results
+
+# Generated Leela Chess Zero networks and ONNX models, see docs/lc0-assets.md
+/static/lc0

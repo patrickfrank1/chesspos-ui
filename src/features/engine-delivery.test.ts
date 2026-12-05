@@ -9,15 +9,21 @@ import {
 	threadsAvailable,
 	type EngineId
 } from '../lib/engine/engines.js';
+import type { Lc0NetworkId } from '../lib/engine/lc0.js';
 import { EngineClient, type EngineStatus } from '../lib/engine/client.svelte.js';
 import { workerUrl } from '../lib/engine/worker.js';
 import { FakeWorker } from './support/engine.js';
 
 const feature = await loadFeature('./engine-delivery.feature');
 
-function expectEngine(engineId: EngineId, isolated: boolean, script: string) {
-	expect(engineAssets(findEngine(engineId), isolated).script).toBe(script);
-	expect(workerUrl(engineAssets(findEngine(engineId), isolated))).toContain(script);
+function expectEngine(
+	engineId: EngineId,
+	isolated: boolean,
+	script: string,
+	network: Lc0NetworkId = 'embedded'
+) {
+	expect(engineAssets(findEngine(engineId), isolated, network).script).toBe(script);
+	expect(workerUrl(engineAssets(findEngine(engineId), isolated, network))).toContain(script);
 }
 
 describeFeature(feature, ({ Scenario }) => {
@@ -156,6 +162,130 @@ describeFeature(feature, ({ Scenario }) => {
 
 		And('the catalogue offers {string}', (_ctx, name: string) => {
 			expect(ENGINES.map((engine) => engine.name)).toContain(name);
+		});
+	});
+
+	Scenario('The catalogue offers Leela Chess Zero', ({ Given, Then }) => {
+		Given('the engine catalogue', () => {
+			expect(ENGINES.length).toBeGreaterThanOrEqual(2);
+		});
+
+		Then('the catalogue offers {string}', (_ctx, name: string) => {
+			expect(ENGINES.map((engine) => engine.name)).toContain(name);
+		});
+	});
+
+	Scenario('Use Leela Chess Zero with its small ONNX model', ({ Given, When, Then, And }) => {
+		let isolated = false;
+		let engineId: EngineId = 'lite';
+		const network: Lc0NetworkId = 'embedded';
+		const assets = () => engineAssets(findEngine(engineId), isolated, network);
+
+		Given('the page is cross-origin isolated', () => {
+			isolated = true;
+		});
+
+		When('I choose the {string} engine', (_ctx, id: string) => {
+			engineId = id as EngineId;
+		});
+
+		Then('the worker uses the {string} script', (_ctx, script: string) => {
+			expectEngine(engineId, isolated, script, network);
+		});
+
+		And('the worker is a module', () => {
+			expect(assets().module).toBe(true);
+		});
+
+		And('the worker loads {string}', (_ctx, wasm: string) => {
+			expect(assets().wasm).toContain(wasm);
+		});
+
+		And('the worker uses the {string} network', (_ctx, id: string) => {
+			expect(network).toBe(id);
+			expect(assets().init?.network).toBeUndefined();
+		});
+
+		And('the worker model is {string}', (_ctx, model: string) => {
+			expect(assets().init?.onnx).toBe(model);
+		});
+	});
+
+	Scenario('Use a Maia network', ({ Given, When, Then, And }) => {
+		let isolated = false;
+		let engineId: EngineId = 'lite';
+		let network: Lc0NetworkId = 'embedded';
+		const assets = () => engineAssets(findEngine(engineId), isolated, network);
+
+		Given('the page is cross-origin isolated', () => {
+			isolated = true;
+		});
+
+		When('I choose the {string} engine with the {string} network', (_ctx, id, chosen) => {
+			engineId = id as EngineId;
+			network = chosen as Lc0NetworkId;
+		});
+
+		Then('the worker uses the {string} script', (_ctx, script: string) => {
+			expectEngine(engineId, isolated, script, network);
+		});
+
+		And('the worker is a module', () => {
+			expect(assets().module).toBe(true);
+		});
+
+		And('the worker network is {string}', (_ctx, url: string) => {
+			expect(assets().init?.network).toBe(url);
+		});
+
+		And('the worker model is {string}', (_ctx, model: string) => {
+			expect(assets().init?.onnx).toBe(model);
+		});
+	});
+
+	Scenario('Use the large Leela network for stronger play', ({ Given, When, Then, And }) => {
+		let isolated = false;
+		let engineId: EngineId = 'lite';
+		let network: Lc0NetworkId = 'embedded';
+		const assets = () => engineAssets(findEngine(engineId), isolated, network);
+
+		Given('the page is cross-origin isolated', () => {
+			isolated = true;
+		});
+
+		When('I choose the {string} engine with the {string} network', (_ctx, id, chosen) => {
+			engineId = id as EngineId;
+			network = chosen as Lc0NetworkId;
+		});
+
+		Then('the worker network is {string}', (_ctx, url: string) => {
+			expect(assets().init?.network).toBe(url);
+		});
+
+		And('the worker model is {string}', (_ctx, model: string) => {
+			expect(assets().init?.onnx).toBe(model);
+		});
+	});
+
+	Scenario('Refuse to start Leela without cross-origin isolation', ({ Given, When, Then, And }) => {
+		const worker = new FakeWorker();
+		let client: EngineClient;
+
+		Given('a fake engine worker', () => {
+			expect(worker.sent).toEqual([]);
+		});
+
+		When('I start Leela on a page without cross-origin isolation', () => {
+			client = new EngineClient(findEngine('lc0'), false, () => worker);
+			client.start();
+		});
+
+		Then('the engine status is {string}', (_ctx, status: string) => {
+			expect(client.status).toBe(status as EngineStatus);
+		});
+
+		And('the engine error mentions {string}', (_ctx, text: string) => {
+			expect(client.error).toContain(text);
 		});
 	});
 });

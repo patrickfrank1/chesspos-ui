@@ -1,5 +1,12 @@
 import { downloadWasm, type DownloadProgress } from './download.js';
-import { engineAssets, selectVariant, type Engine, type EngineVariant } from './engines.js';
+import {
+	engineAssets,
+	selectVariant,
+	type Engine,
+	type EngineAssets,
+	type EngineVariant
+} from './engines.js';
+import { DEFAULT_LC0_NETWORK, type Lc0NetworkId } from './lc0.js';
 import { parseUciLine, type Score, type UciInfo } from './uci.js';
 import { createEngineWorker, type SpawnWorker, type WorkerLike } from './worker.js';
 
@@ -47,9 +54,11 @@ export class EngineClient {
 	fen = $state('');
 	variant: EngineVariant;
 	engine: Engine;
+	network: Lc0NetworkId;
 
 	private isolated: boolean;
 	private spawn: SpawnWorker | undefined;
+	private assets: EngineAssets | null = null;
 	private worker: WorkerLike | null = null;
 	private starting = false;
 	private disposed = false;
@@ -59,22 +68,35 @@ export class EngineClient {
 	private queued: SearchRequest | null = null;
 	private active: SearchRequest | null = null;
 
-	constructor(engine: Engine, isolated: boolean, spawn?: SpawnWorker) {
+	constructor(
+		engine: Engine,
+		isolated: boolean,
+		spawn?: SpawnWorker,
+		network: Lc0NetworkId = DEFAULT_LC0_NETWORK
+	) {
 		this.engine = engine;
 		this.isolated = isolated;
 		this.spawn = spawn;
+		this.network = network;
 		this.variant = selectVariant(isolated);
 	}
 
 	start() {
 		if (this.disposed || this.worker || this.starting) return;
 
+		// Leela always runs its search on threads, which need shared memory.
+		if (this.engine.kind === 'lc0' && !this.isolated) {
+			this.fail('Leela Chess Zero needs cross-origin isolation to use SharedArrayBuffer.');
+			return;
+		}
+
 		this.starting = true;
 		this.status = 'loading';
 		this.error = '';
 		this.download = null;
 
-		const assets = engineAssets(this.engine, this.isolated);
+		const assets = engineAssets(this.engine, this.isolated, this.network);
+		this.assets = assets;
 
 		// Tests inject the worker; the real engine downloads the binary first so
 		// the panel can show how far along it is.
@@ -106,8 +128,13 @@ export class EngineClient {
 			return;
 		}
 
-		const worker = createEngineWorker({ script, wasm }, this.spawn);
+		const assets = this.assets ?? { script, wasm };
+		const worker = createEngineWorker({ ...assets, script, wasm }, this.spawn);
 		this.worker = worker;
+
+		// Leela takes its setup before the UCI handshake; the worker queues the
+		// commands which arrive before it has loaded.
+		if (assets.init) worker.postMessage({ ...assets.init, wasm });
 
 		worker.onmessage = (event) => this.handleLine(String(event.data));
 		worker.onerror = (event) => this.fail(event.message || 'The engine failed to start.');
@@ -153,6 +180,7 @@ export class EngineClient {
 		this.disposed = true;
 		this.worker?.terminate();
 		this.worker = null;
+		this.assets = null;
 		this.starting = false;
 		this.releaseWasm();
 		this.engineSearching = false;
@@ -176,8 +204,12 @@ export class EngineClient {
 		if (!request) return;
 
 		this.queued = null;
-		this.send(`setoption name Hash value ${request.settings.hash ?? 64}`);
-		if (this.variant === 'multi') {
+		// Leela has no transposition table, so it has no Hash option.
+		if (this.engine.kind === 'stockfish') {
+			this.send(`setoption name Hash value ${request.settings.hash ?? 64}`);
+		}
+		// Leela evaluates through ONNX Runtime, which sizes its own thread pool.
+		if (this.engine.kind === 'stockfish' && this.variant === 'multi') {
 			this.send(`setoption name Threads value ${request.settings.threads ?? 1}`);
 		}
 		this.send(`setoption name MultiPV value ${request.settings.multipv}`);

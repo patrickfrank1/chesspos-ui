@@ -12,6 +12,12 @@ Feature: Engine options and log
     Then the worker receives the memory option
     And the worker has not asked for threads
 
+  Scenario: Do not send a hash or threads to Leela
+    Given a ready Leela fake engine
+    When I analyse the starting position with 128 MB of memory and 2 threads
+    Then the worker has not asked for a hash
+    And the worker has not asked for threads
+
   Scenario: Read the thread limit from the engine
     Given a fake engine that allows 32 threads
     Then the thread limit is 32

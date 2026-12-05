@@ -7,9 +7,11 @@ export class FakeWorker implements WorkerLike {
 	onmessage: ((event: MessageEvent<string>) => void) | null = null;
 	onerror: ((event: ErrorEvent) => void) | null = null;
 	sent: string[] = [];
+	messages: object[] = [];
 
-	postMessage(message: string) {
-		this.sent.push(message);
+	postMessage(message: string | object) {
+		if (typeof message === 'string') this.sent.push(message);
+		else this.messages.push(message);
 	}
 
 	terminate() {

@@ -3,13 +3,14 @@ import { cleanup, render, screen } from '@testing-library/svelte';
 import { fireEvent } from '@testing-library/svelte';
 import { expect } from 'vitest';
 import EngineSettings from '../lib/components/EngineSettings.svelte';
+import type { EngineId } from '../lib/engine/engines.js';
 import { DEFAULT_SETTINGS } from '../lib/engine/settings.js';
 
 const feature = await loadFeature('./engine-settings-panel.feature');
 
-function renderSettings(threadsAvailable: boolean) {
+function renderSettings(threadsAvailable: boolean, engine: EngineId = 'lite') {
 	render(EngineSettings, {
-		settings: DEFAULT_SETTINGS,
+		settings: { ...DEFAULT_SETTINGS, engine },
 		threadsAvailable,
 		threadsMax: 8,
 		onchange: () => {}
@@ -52,6 +53,46 @@ describeFeature(feature, ({ Scenario }) => {
 
 		Then('the thread control is enabled', () => {
 			expect(threadTrigger().disabled).toBe(false);
+		});
+	});
+
+	Scenario('Offer the Leela networks', ({ Given, When, Then, And }) => {
+		Given('the analysis settings for Leela Chess Zero', () => {
+			cleanup();
+			renderSettings(false, 'lc0');
+		});
+
+		When('I open the settings popover', async () => {
+			await fireEvent.click(screen.getByTestId('analysis-settings'));
+		});
+
+		Then('the network control shows {string}', (_ctx, name: string) => {
+			expect(screen.getByTestId('setting-network').textContent).toContain(name);
+		});
+
+		And('the thread control is disabled', () => {
+			expect(threadTrigger().disabled).toBe(true);
+		});
+
+		And('it explains that Leela chooses its own threads', () => {
+			expect(
+				screen.getByText('Leela chooses its ONNX Runtime threads automatically.')
+			).toBeTruthy();
+		});
+	});
+
+	Scenario('Hide the Leela networks on Stockfish', ({ Given, When, Then }) => {
+		Given('the analysis settings for a multi-threaded engine', () => {
+			cleanup();
+			renderSettings(true);
+		});
+
+		When('I open the settings popover', async () => {
+			await fireEvent.click(screen.getByTestId('analysis-settings'));
+		});
+
+		Then('there is no network control', () => {
+			expect(screen.queryByTestId('setting-network')).toBeNull();
 		});
 	});
 });

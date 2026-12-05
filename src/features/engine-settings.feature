@@ -29,3 +29,19 @@ Feature: Analysis settings
     When I save settings with unlimited depth
     And I load the settings
     Then unlimited depth is on
+
+  Scenario: Default to the embedded Leela network
+    Given an empty settings store
+    When I load the settings
+    Then the network is "embedded"
+
+  Scenario: Remember the Leela network
+    Given an empty settings store
+    When I save settings with the "maia-1500" network
+    And I load the settings
+    Then the network is "maia-1500"
+
+  Scenario: Ignore an unknown Leela network
+    Given saved settings with the network "stockfish"
+    When I load the settings
+    Then the network is "embedded"

@@ -11,7 +11,8 @@ const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 export default defineConfig(
 	includeIgnoreFile(gitignorePath),
 	// Agent skills ship example code that is not part of the app.
-	{ ignores: ['.agents/**'] },
+	// The Leela worker is served verbatim, so it is not type-checked.
+	{ ignores: ['.agents/**', 'src/lib/engine/lc0-worker.js'] },
 	js.configs.recommended,
 	ts.configs.recommendedTypeChecked,
 	svelte.configs.recommended,

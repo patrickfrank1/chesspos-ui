@@ -10,10 +10,12 @@
 - Board UI: `src/lib/components/ChessBoard.svelte`, a Svelte 5 wrapper around `cm-chessboard` (`fen` and `orientation` props).
 - Position rules and validation: `chess.js`, wrapped by `isValidFen` in `src/lib/chess/fen.ts`.
 - Engine: `stockfish` (Stockfish.js 19, GPL-3.0). Prefer the `lite-single` flavor in the browser; it needs no cross-origin isolation headers.
+- Engine (Leela): `lczero-wasm` (lc0, GPL-3.0-or-later). Its wasm and workers come from the npm package; the networks and ONNX models are generated into `static/lc0` (gitignored), see `docs/lc0-assets.md`.
 - Use these Context7 library IDs when looking up their docs:
   - `/shaack/cm-chessboard` — chessboard rendering, input, extensions
   - `/jhlywa/chess.js` — FEN validation, legal moves, game state
   - `/nmrugg/stockfish.js` — WASM engine, worker setup, UCI commands
+  - `/patrickfrank1/lczero-wasm` — lc0 WebAssembly worker, ONNX Runtime Web backend, networks
 
 ## Writing tests
 

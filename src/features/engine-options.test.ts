@@ -1,7 +1,7 @@
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
 import { expect } from 'vitest';
 import { EngineClient } from '../lib/engine/client.svelte.js';
-import { findEngine } from '../lib/engine/engines.js';
+import { findEngine, type EngineId } from '../lib/engine/engines.js';
 import { FakeWorker, START_FEN } from './support/engine.js';
 
 const feature = await loadFeature('./engine-options.feature');
@@ -12,8 +12,8 @@ class FakeEngine {
 	hash = 0;
 	threads = 0;
 
-	constructor(isolated = false, maxThreads?: number) {
-		this.client = new EngineClient(findEngine('lite'), isolated, () => this.worker);
+	constructor(isolated = false, maxThreads?: number, engineId: EngineId = 'lite') {
+		this.client = new EngineClient(findEngine(engineId), isolated, () => this.worker);
 		this.client.start();
 		if (maxThreads !== undefined) {
 			this.worker.send(`option name Threads type spin default 1 min 1 max ${maxThreads}`);
@@ -68,6 +68,32 @@ describeFeature(feature, ({ Scenario }) => {
 
 		Then('the worker receives the memory option', () => {
 			expect(engine.worker.sent).toContain(`setoption name Hash value ${engine.hash}`);
+		});
+
+		And('the worker has not asked for threads', () => {
+			expect(engine.worker.sent.some((line) => line.includes('Threads'))).toBe(false);
+		});
+	});
+
+	Scenario('Do not send a hash or threads to Leela', ({ Given, When, Then, And }) => {
+		let engine: FakeEngine;
+
+		Given('a ready Leela fake engine', () => {
+			engine = new FakeEngine(true, undefined, 'lc0');
+			expect(engine.client.status).toBe('ready');
+		});
+
+		When(
+			'I analyse the starting position with {int} MB of memory and {int} threads',
+			(_ctx, hash: number, threads: number) => {
+				engine.hash = hash;
+				engine.threads = threads;
+				engine.client.analyse(START_FEN, { depth: 12, multipv: 1, hash, threads });
+			}
+		);
+
+		Then('the worker has not asked for a hash', () => {
+			expect(engine.worker.sent.some((line) => line.includes('Hash'))).toBe(false);
 		});
 
 		And('the worker has not asked for threads', () => {

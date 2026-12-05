@@ -1,5 +1,6 @@
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
 import { expect } from 'vitest';
+import type { Lc0NetworkId } from '../lib/engine/lc0.js';
 import {
 	DEFAULT_SETTINGS,
 	SETTINGS_KEY,
@@ -134,6 +135,61 @@ describeFeature(feature, ({ Scenario }) => {
 
 		Then('unlimited depth is on', () => {
 			expect(settings.infinite).toBe(true);
+		});
+	});
+
+	Scenario('Default to the embedded Leela network', ({ Given, When, Then }) => {
+		const storage = new MemoryStorage();
+		let settings: AnalysisSettings;
+
+		Given('an empty settings store', () => {
+			expect(storage.getItem(SETTINGS_KEY)).toBeNull();
+		});
+
+		When('I load the settings', () => {
+			settings = loadSettings(storage);
+		});
+
+		Then('the network is {string}', (_ctx, network: string) => {
+			expect(settings.network).toBe(network);
+		});
+	});
+
+	Scenario('Remember the Leela network', ({ Given, When, Then, And }) => {
+		const storage = new MemoryStorage();
+		let settings: AnalysisSettings;
+
+		Given('an empty settings store', () => {
+			expect(storage.getItem(SETTINGS_KEY)).toBeNull();
+		});
+
+		When('I save settings with the {string} network', (_ctx, network: string) => {
+			saveSettings({ ...DEFAULT_SETTINGS, network: network as Lc0NetworkId }, storage);
+		});
+
+		And('I load the settings', () => {
+			settings = loadSettings(storage);
+		});
+
+		Then('the network is {string}', (_ctx, network: string) => {
+			expect(settings.network).toBe(network);
+		});
+	});
+
+	Scenario('Ignore an unknown Leela network', ({ Given, When, Then }) => {
+		const storage = new MemoryStorage();
+		let settings: AnalysisSettings;
+
+		Given('saved settings with the network {string}', (_ctx, network: string) => {
+			storage.setItem(SETTINGS_KEY, JSON.stringify({ ...DEFAULT_SETTINGS, network }));
+		});
+
+		When('I load the settings', () => {
+			settings = loadSettings(storage);
+		});
+
+		Then('the network is {string}', (_ctx, network: string) => {
+			expect(settings.network).toBe(network);
 		});
 	});
 });

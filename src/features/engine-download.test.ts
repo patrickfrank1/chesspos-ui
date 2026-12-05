@@ -77,4 +77,33 @@ describeFeature(feature, ({ Scenario }) => {
 			expect(downloadPercent(progress)).toBeNull();
 		});
 	});
+
+	Scenario('Call the global fetch with its receiver', ({ Given, When, Then }) => {
+		const originalFetch = globalThis.fetch;
+		const originalCreateObjectURL = URL.createObjectURL.bind(URL);
+		let usedGlobalReceiver = false;
+
+		Given('a global fetch which records its receiver', () => {
+			const body = new Response(new Uint8Array([1, 2, 3]), {
+				headers: { 'content-length': '3' }
+			});
+
+			globalThis.fetch = function (this: unknown) {
+				usedGlobalReceiver = this === globalThis;
+				return Promise.resolve(body);
+			};
+
+			URL.createObjectURL = () => 'blob:engine';
+		});
+
+		When('the engine file is downloaded without overrides', async () => {
+			await downloadWasm('/engine.wasm', () => {});
+		});
+
+		Then('fetch is called with the global receiver', () => {
+			expect(usedGlobalReceiver).toBe(true);
+			globalThis.fetch = originalFetch;
+			URL.createObjectURL = originalCreateObjectURL;
+		});
+	});
 });

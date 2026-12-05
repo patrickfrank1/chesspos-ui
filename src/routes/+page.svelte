@@ -69,10 +69,11 @@
 	// effect even when the engine has not changed.
 	$effect(() => {
 		const engineId = settings.engine;
-		if (engine?.engine.id === engineId) return;
+		const network = settings.network;
+		if (engine?.engine.id === engineId && engine.network === network) return;
 
 		engine?.dispose();
-		const client = new EngineClient(findEngine(engineId), crossOriginIsolated);
+		const client = new EngineClient(findEngine(engineId), crossOriginIsolated, undefined, network);
 		client.start();
 		engine = client;
 	});

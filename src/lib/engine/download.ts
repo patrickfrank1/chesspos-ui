@@ -23,7 +23,9 @@ export async function downloadWasm(
 	url: string,
 	onProgress: (progress: DownloadProgress) => void,
 	deps: DownloadDeps = {
-		fetch,
+		// Calling a bare `fetch` as `deps.fetch()` changes its receiver, which
+		// browsers reject with "Illegal invocation".
+		fetch: globalThis.fetch.bind(globalThis),
 		createObjectURL: (blob) => URL.createObjectURL(blob)
 	}
 ): Promise<string> {

@@ -6,7 +6,8 @@
 	import EngineSettings from '#lib/components/EngineSettings.svelte';
 	import type { AnalysisLine, EngineClient } from '#lib/engine/client.svelte.js';
 	import { downloadPercent } from '#lib/engine/download.js';
-	import { ENGINES, findEngine, variantLabel } from '#lib/engine/engines.js';
+	import { ENGINES, findEngine, variantLabel, type EngineId } from '#lib/engine/engines.js';
+	import { findLc0Network } from '#lib/engine/lc0.js';
 	import { tokenizePv, type PvMoveToken } from '#lib/engine/pv.js';
 	import type { PreviewState } from '#lib/engine/preview.js';
 	import type { AnalysisSettings } from '#lib/engine/settings.js';
@@ -41,7 +42,9 @@
 
 	let turn = $derived<'w' | 'b'>(fen.split(' ')[1] === 'b' ? 'b' : 'w');
 	let best = $derived(client && client.lines.length > 0 ? client.lines[0] : null);
-	let threadsAvailable = $derived(client?.variant === 'multi');
+	let threadsAvailable = $derived(
+		client?.variant === 'multi' && client?.engine.kind === 'stockfish'
+	);
 	let threadsMax = $derived(client?.maxThreads ?? 1);
 	let engineState = $derived(
 		client === null
@@ -53,6 +56,13 @@
 					: client.search === 'idle'
 						? 'ready'
 						: client.search
+	);
+	let engineLabel = $derived(
+		client === null
+			? ''
+			: `${client.engine.name}${
+					client.engine.kind === 'lc0' ? ` · ${findLc0Network(settings.network).name}` : ''
+				} (${variantLabel(client.variant)})`
 	);
 	let canToggle = $derived(client !== null && client.status === 'ready' && !finished);
 	let percent = $derived.by(() => downloadPercent(client?.download ?? null));
@@ -78,8 +88,8 @@
 	}
 
 	function changeEngine(value: string | undefined) {
-		if (value !== 'lite' && value !== 'full') return;
-		onchange({ ...settings, engine: value });
+		if (!value || !ENGINES.some((engine) => engine.id === value)) return;
+		onchange({ ...settings, engine: value as EngineId });
 	}
 
 	function compact(value: number | undefined): string {
@@ -141,7 +151,7 @@
 			{:else if client.status === 'error'}
 				<span class="text-destructive">Engine error: {client.error}</span>
 			{:else}
-				{client.engine.name} ({variantLabel(client.variant)}) · {engineState}
+				{engineLabel} · {engineState}
 			{/if}
 		</p>
 	</header>

@@ -37,3 +37,36 @@ Feature: Engine delivery
     When I look at the default engine
     Then the default engine is "Stockfish 19 Lite"
     And the catalogue offers "Stockfish 19 Full"
+
+  Scenario: The catalogue offers Leela Chess Zero
+    Given the engine catalogue
+    Then the catalogue offers "Leela Chess Zero"
+
+  Scenario: Use Leela Chess Zero with its small ONNX model
+    Given the page is cross-origin isolated
+    When I choose the "lc0" engine
+    Then the worker uses the "/engine/lc0-worker.js" script
+    And the worker is a module
+    And the worker loads "lc0-engine.wasm"
+    And the worker uses the "embedded" network
+    And the worker model is "/lc0/models/default.onnx"
+
+  Scenario: Use a Maia network
+    Given the page is cross-origin isolated
+    When I choose the "lc0" engine with the "maia-1900" network
+    Then the worker uses the "/engine/lc0-worker.js" script
+    And the worker is a module
+    And the worker network is "/lc0/networks/maia-1900.pb.gz"
+    And the worker model is "/lc0/models/maia-1900.onnx"
+
+  Scenario: Use the large Leela network for stronger play
+    Given the page is cross-origin isolated
+    When I choose the "lc0" engine with the "large" network
+    Then the worker network is "/lc0/networks/large.pb.gz"
+    And the worker model is "/lc0/models/large.onnx"
+
+  Scenario: Refuse to start Leela without cross-origin isolation
+    Given a fake engine worker
+    When I start Leela on a page without cross-origin isolation
+    Then the engine status is "error"
+    And the engine error mentions "cross-origin isolation"

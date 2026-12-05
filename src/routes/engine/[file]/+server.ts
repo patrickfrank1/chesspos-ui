@@ -1,11 +1,17 @@
-import { engineSource } from '#lib/engine/sources.js';
+import { engineSource, lc0Source } from '#lib/engine/sources.js';
 import type { RequestHandler } from '@sveltejs/kit';
 
-const FILE = /^(lite|full)-(multi|single)\.js$/;
+const STOCKFISH = /^(lite|full)-(multi|single)\.js$/;
+const LC0 = /^(lc0-worker\.js|engine\.js|lc0-engine\.js|onnx-worker\.mjs)$/;
 
 export const GET: RequestHandler = ({ params }) => {
-	const match = FILE.exec(params.file ?? '');
-	const source = match ? engineSource(match[1], match[2]) : null;
+	const file = params.file ?? '';
+	const stockfish = STOCKFISH.exec(file);
+	const source = stockfish
+		? engineSource(stockfish[1], stockfish[2])
+		: LC0.test(file)
+			? lc0Source(file)
+			: null;
 
 	if (source === null) {
 		return new Response('Unknown engine', { status: 404 });

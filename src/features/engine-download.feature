@@ -12,3 +12,8 @@ Feature: Engine download
     Given a download with no known size
     When the progress is shown
     Then there is no percentage
+
+  Scenario: Call the global fetch with its receiver
+    Given a global fetch which records its receiver
+    When the engine file is downloaded without overrides
+    Then fetch is called with the global receiver

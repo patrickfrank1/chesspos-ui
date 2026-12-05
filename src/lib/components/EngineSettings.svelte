@@ -6,6 +6,7 @@
 	import * as Popover from '#lib/components/ui/popover/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
+	import { LC0_NETWORKS, findLc0Network, isLc0NetworkId } from '#lib/engine/lc0.js';
 	import {
 		DEFAULT_SETTINGS,
 		HASH_OPTIONS,
@@ -54,6 +55,10 @@
 
 	function updateMemory(value: string | undefined) {
 		if (value) update({ hash: Number(value) });
+	}
+
+	function updateNetwork(value: string | undefined) {
+		if (isLc0NetworkId(value)) update({ network: value });
 	}
 
 	function updateThreads(event: Event) {
@@ -127,25 +132,47 @@
 				</Select.Root>
 			</Field.Field>
 
-			<Field.Field orientation="horizontal">
-				<Field.FieldLabel for="setting-memory">Memory</Field.FieldLabel>
-				<Select.Root type="single" value={String(draft.hash)} onValueChange={updateMemory}>
-					<Select.Trigger id="setting-memory" data-testid="setting-memory" size="sm">
-						{draft.hash} MB
-					</Select.Trigger>
-					<Select.Content>
-						{#each HASH_OPTIONS as memory (memory)}
-							<Select.Item
-								value={String(memory)}
-								label={`${memory} MB`}
-								data-testid={`memory-${memory}`}
-							>
-								{memory} MB
-							</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</Field.Field>
+			{#if draft.engine === 'lc0'}
+				<Field.Field orientation="horizontal">
+					<Field.FieldLabel for="setting-network">Network</Field.FieldLabel>
+					<Select.Root type="single" value={draft.network} onValueChange={updateNetwork}>
+						<Select.Trigger id="setting-network" data-testid="setting-network" size="sm">
+							{findLc0Network(draft.network).name}
+						</Select.Trigger>
+						<Select.Content>
+							{#each LC0_NETWORKS as network (network.id)}
+								<Select.Item
+									value={network.id}
+									label={network.name}
+									data-testid={`network-${network.id}`}
+								>
+									{network.name}
+								</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				</Field.Field>
+			{:else}
+				<Field.Field orientation="horizontal">
+					<Field.FieldLabel for="setting-memory">Memory</Field.FieldLabel>
+					<Select.Root type="single" value={String(draft.hash)} onValueChange={updateMemory}>
+						<Select.Trigger id="setting-memory" data-testid="setting-memory" size="sm">
+							{draft.hash} MB
+						</Select.Trigger>
+						<Select.Content>
+							{#each HASH_OPTIONS as memory (memory)}
+								<Select.Item
+									value={String(memory)}
+									label={`${memory} MB`}
+									data-testid={`memory-${memory}`}
+								>
+									{memory} MB
+								</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				</Field.Field>
+			{/if}
 
 			<Field.Field orientation="horizontal" data-disabled={!threadsAvailable}>
 				<Field.FieldLabel for="setting-threads">Threads</Field.FieldLabel>
@@ -163,7 +190,11 @@
 			</Field.Field>
 
 			{#if !threadsAvailable}
-				<Field.FieldDescription>Threads need the multi-threaded engine.</Field.FieldDescription>
+				<Field.FieldDescription>
+					{draft.engine === 'lc0'
+						? 'Leela chooses its ONNX Runtime threads automatically.'
+						: 'Threads need the multi-threaded engine.'}
+				</Field.FieldDescription>
 			{/if}
 
 			<Field.Field orientation="horizontal">

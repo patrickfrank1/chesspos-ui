@@ -1,7 +1,9 @@
 import type { EngineId } from './engines.js';
+import { DEFAULT_LC0_NETWORK, isLc0NetworkId, type Lc0NetworkId } from './lc0.js';
 
 export interface AnalysisSettings {
 	engine: EngineId;
+	network: Lc0NetworkId;
 	depth: number;
 	infinite: boolean;
 	multipv: number;
@@ -19,6 +21,7 @@ export const THREADS_MAX = 32;
 
 export const DEFAULT_SETTINGS: AnalysisSettings = {
 	engine: 'lite',
+	network: DEFAULT_LC0_NETWORK,
 	depth: 12,
 	infinite: false,
 	multipv: 1,
@@ -54,7 +57,8 @@ export function normalizeSettings(value: unknown): AnalysisSettings {
 	) as Partial<AnalysisSettings>;
 
 	return {
-		engine: input.engine === 'full' ? 'full' : 'lite',
+		engine: input.engine === 'full' || input.engine === 'lc0' ? input.engine : 'lite',
+		network: isLc0NetworkId(input.network) ? input.network : DEFAULT_LC0_NETWORK,
 		depth: snap(input.depth, DEPTH_OPTIONS, 12),
 		infinite: input.infinite === true,
 		multipv: snap(input.multipv, MULTIPV_OPTIONS, 1),
