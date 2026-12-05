@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import ChessBoard from '#lib/components/ChessBoard.svelte';
 	import ComingSoon from '#lib/components/ComingSoon.svelte';
+	import AnalysisPanel from '#lib/components/AnalysisPanel.svelte';
 	import ImportWidget from '#lib/components/ImportWidget.svelte';
 	import MoveHistory from '#lib/components/MoveHistory.svelte';
 	import SetupPalette from '#lib/components/SetupPalette.svelte';
@@ -15,6 +16,9 @@
 	import { SetupPosition, START_FEN, type CastlingSelection } from '#lib/chess/setup.js';
 	import { describeStatus } from '#lib/chess/status.js';
 	import type { BoardMove, LegalMove, SetupPiece } from '#lib/chess/types.js';
+	import { EngineClient } from '#lib/engine/client.svelte.js';
+	import { DEFAULT_ENGINE, findEngine } from '#lib/engine/engines.js';
+	import { onMount } from 'svelte';
 
 	const requestedFen = page.url.searchParams.get('fen');
 	const startFen =
@@ -25,6 +29,15 @@
 	let mode = $state<'play' | 'setup'>('play');
 	let tab = $state('moves');
 	let rightTab = $state('analysis');
+	let engine = $state<EngineClient | null>(null);
+
+	onMount(() => {
+		const client = new EngineClient(findEngine(DEFAULT_ENGINE), crossOriginIsolated);
+		client.start();
+		engine = client;
+
+		return () => client.dispose();
+	});
 	let fen = $derived(tree.current.fen);
 	let lastMove = $derived(tree.current.move);
 	let status = $derived(describeStatus(new Chess(tree.current.fen)));
@@ -281,7 +294,7 @@
 					</Tabs.List>
 
 					<Tabs.Content value="analysis" class="min-h-0 flex-1 overflow-y-auto">
-						<ComingSoon title="Analysis" description="Engine analysis is not connected yet." />
+						<AnalysisPanel client={engine} />
 					</Tabs.Content>
 
 					<Tabs.Content value="explanations" class="min-h-0 flex-1 overflow-y-auto">

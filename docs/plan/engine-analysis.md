@@ -60,9 +60,11 @@ Defaults, not separately confirmed:
 
 | Piece                                      | Responsibility                                                                                                                    |
 | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| `src/hooks.server.ts`                      | Adds the two isolation headers to every page response.                                                                            |
-| `src/lib/engine/engines.ts`                | The engine catalogue: name, download size, and the JS and WASM URLs for the single and multi-threaded variants.                   |
+| `src/hooks.server.ts`                      | Adds the two isolation headers to every response.                                                                                 |
+| `src/lib/engine/engines.ts`                | The engine catalogue: name, download size, worker script URL and the WebAssembly URL for the single and multi-threaded variants.  |
+| `src/lib/engine/sources.ts`                | The engine scripts, imported as text so the route below can serve them.                                                           |
 | `src/lib/engine/worker.ts`                 | Creates the worker for an engine, choosing the variant from `crossOriginIsolated`, and reports whether threads are available.     |
+| `src/routes/engine/[file]/+server.ts`      | Serves `lite-multi.js`, `full-single.js` and the other two scripts, so the isolation headers travel with the worker script.       |
 | `src/lib/engine/uci.ts`                    | Turns UCI text lines into typed events and formats `cp` and `mate` scores. No DOM.                                                |
 | `src/lib/engine/client.svelte.ts`          | The engine client: handshake, options, start, stop, pause, generation counter, and the current lines and stats as reactive state. |
 | `src/lib/engine/settings.svelte.ts`        | Defaults, ranges and validation, plus saving and loading from `localStorage`.                                                     |
@@ -75,16 +77,24 @@ State for the engine lives in the client object, created by the page and passed 
 
 ### Loading the worker
 
-The engine files are imported with Vite's `?url` suffix, so Vite serves them in development and fingerprints them in a build:
+The engine scripts are imported as text and served by a SvelteKit route:
 
 ```ts
-import script from 'stockfish/bin/stockfish-19-lite-single.js?url';
-import wasm from 'stockfish/bin/stockfish-19-lite-single.wasm?url';
+import source from 'stockfish/bin/stockfish-19-lite.js?raw';
 
-const worker = new Worker(`${script}#${wasm}`);
+// GET /engine/lite-multi.js
+return new Response(source, { headers: { 'content-type': 'text/javascript' } });
 ```
 
-The engine reads the WASM location from the hash after the `#`, so the two files do not need to sit next to each other. The first slice confirms this in development and in a build; the fallback is a copy of both files into `static/engine/`.
+The WebAssembly binary stays a hashed Vite asset (`?url`), and its URL travels in the hash of the worker URL, which the engine reads at startup:
+
+```ts
+new Worker(`/engine/lite-multi.js#${wasmUrl}`);
+```
+
+The route exists because Chrome refuses to start a worker whose own response is not cross-origin isolated. Static assets bypass the SvelteKit hooks, so a worker loaded straight from Vite's asset directory fails with `ERR_BLOCKED_BY_RESPONSE`. The route puts every worker script behind the hooks.
+
+The wasm fetch from inside the worker is a normal same-origin `fetch`, so the binary does not need the isolation headers.
 
 ### Search lifecycle
 
@@ -251,9 +261,9 @@ End-to-end analysis assertions stay loose: a line is shown, a depth is reached, 
 
 ## Open risks
 
-- **Worker URLs under Vite:** importing the engine with `?url` and putting the WASM URL in the hash is not yet run in this project. Confirmed at the start of slice 2; the fallback is a copy into `static/engine/`.
-- **Multi-threaded boot:** the isolation headers are untested here. The fallback check keeps the app usable either way.
+- **Worker loading:** settled in slice 2. The engine script is served by our own route so it carries the isolation headers, and the wasm URL travels in the worker hash. Verified in development, in a build, and in preview.
+- **Isolation headers on other hosts:** the hooks cover every SvelteKit response, so the route works on any adapter. Any engine file served outside the hooks would be blocked by Chrome for multi-threaded builds.
 - **Deployment:** the full engine is about 94 MB and some hosts cap file sizes. The deploy target is still unknown.
-- **Load time and memory:** the full engine takes seconds to start and much more memory than lite; phones and low-memory machines may struggle. The default stays on lite for this reason.
+- **Load time and memory:** the full engine takes seconds to start and much more memory than lite; phones and low-memory machines may struggle. Measured locally: lite about 1 s, full about 5 s. The default stays on lite for this reason.
 - **Cross-origin isolation:** the whole app becomes stricter about resources from other origins. The app loads none today; anything added later must allow embedding.
 - **End-to-end timing:** the engine start and the first search add seconds to a test. Keep the number of engine tests small and give them a generous timeout.
