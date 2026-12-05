@@ -10,31 +10,10 @@ import {
 	type EngineId
 } from '../lib/engine/engines.js';
 import { EngineClient, type EngineStatus } from '../lib/engine/client.svelte.js';
-import { workerUrl, type WorkerLike } from '../lib/engine/worker.js';
+import { workerUrl } from '../lib/engine/worker.js';
+import { FakeWorker } from './support/engine.js';
 
 const feature = await loadFeature('./engine-delivery.feature');
-
-class FakeWorker implements WorkerLike {
-	onmessage: ((event: MessageEvent<string>) => void) | null = null;
-	onerror: ((event: ErrorEvent) => void) | null = null;
-	sent: string[] = [];
-
-	postMessage(message: string) {
-		this.sent.push(message);
-	}
-
-	terminate() {
-		this.sent.push('terminate');
-	}
-
-	send(line: string) {
-		this.onmessage?.({ data: line } as MessageEvent<string>);
-	}
-
-	fail(message: string) {
-		this.onerror?.({ message } as ErrorEvent);
-	}
-}
 
 function expectEngine(engineId: EngineId, isolated: boolean, script: string) {
 	expect(engineAssets(findEngine(engineId), isolated).script).toBe(script);
