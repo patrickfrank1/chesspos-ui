@@ -35,6 +35,14 @@ Feature: UCI protocol
     When the white share is computed
     Then the white share is 100 percent
 
+  Scenario: Read Leela's extra statistics
+    Given the UCI line "info depth 10 seldepth 20 multipv 1 score cp 12 nodes 5000 nps 1000 time 500 hashfull 5 tbhits 2 wdl 500 400 100 movesleft 30 eps 0.25 pv e2e4"
+    When the line is parsed
+    Then the WDL is 500 400 100
+    And there are 2 tablebase hits
+    And the moves left estimate is 30
+    And the EPS is "0.25"
+
   Scenario: Read the engine options
     Given the UCI line "option name Threads type spin default 1 min 1 max 32"
     When the line is parsed

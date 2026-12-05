@@ -42,6 +42,12 @@ Feature: Engine delivery
     Given the engine catalogue
     Then the catalogue offers "Leela Chess Zero"
 
+  Scenario: Describe every choice
+    Given the engine catalogue
+    Then every engine family has a description and a size
+    And every Leela network has a description and a download size
+    And every Leela network belongs to a group
+
   Scenario: Use Leela Chess Zero with its small ONNX model
     Given the page is cross-origin isolated
     When I choose the "lc0" engine

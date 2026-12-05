@@ -56,6 +56,25 @@ describeFeature(feature, ({ Scenario }) => {
 		});
 	});
 
+	Scenario('Explain the Stockfish builds', ({ Given, When, Then, And }) => {
+		Given('the analysis settings for a single-threaded engine', () => {
+			cleanup();
+			renderSettings(false);
+		});
+
+		When('I open the settings popover', async () => {
+			await fireEvent.click(screen.getByTestId('analysis-settings'));
+		});
+
+		Then('the build control shows {string}', (_ctx, name: string) => {
+			expect(screen.getByTestId('setting-build').textContent).toContain(name);
+		});
+
+		And('the build description shows {string}', (_ctx, size: string) => {
+			expect(screen.getByTestId('setting-build-description').textContent).toContain(size);
+		});
+	});
+
 	Scenario('Offer the Leela networks', ({ Given, When, Then, And }) => {
 		Given('the analysis settings for Leela Chess Zero', () => {
 			cleanup();
@@ -68,6 +87,10 @@ describeFeature(feature, ({ Scenario }) => {
 
 		Then('the network control shows {string}', (_ctx, name: string) => {
 			expect(screen.getByTestId('setting-network').textContent).toContain(name);
+		});
+
+		And('the network description shows {string}', (_ctx, size: string) => {
+			expect(screen.getByTestId('setting-network-description').textContent).toContain(size);
 		});
 
 		And('the thread control is disabled', () => {

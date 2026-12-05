@@ -5,13 +5,29 @@ const { When, Then } = createBdd();
 
 const wasmRequests = new WeakMap<Page, number>();
 
-When('I choose the {word} engine', async ({ page }, engine: string) => {
-	await page.getByTestId('engine-select').click();
-	await page.getByTestId(`engine-option-${engine}`).click();
-});
-
 When('I open the analysis settings', async ({ page }) => {
 	await page.getByTestId('analysis-settings').click();
+});
+
+When('I choose the full build', async ({ page }) => {
+	await page.getByTestId('setting-build').click();
+	await page.getByTestId('build-full').click();
+});
+
+Then('the build description shows {string}', async ({ page }, size: string) => {
+	await expect(page.getByTestId('setting-build-description')).toContainText(size);
+});
+
+When('I turn on the advanced stats', async ({ page }) => {
+	await page.getByTestId('setting-advanced').click();
+});
+
+Then('I see the advanced statistics', async ({ page }) => {
+	const stats = page.getByTestId('advanced-stats');
+	await expect(stats).toBeVisible({ timeout: 30000 });
+	await expect(stats).toContainText('Nodes');
+	await expect(stats).toContainText('TB hits');
+	await expect(stats).toContainText('W/D/L');
 });
 
 When('I set the number of lines to {int}', async ({ page }, lines: number) => {

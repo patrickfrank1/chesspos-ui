@@ -18,6 +18,13 @@ Feature: Engine options and log
     Then the worker has not asked for a hash
     And the worker has not asked for threads
 
+  Scenario: Ask Leela for its extra statistics
+    Given a ready Leela fake engine with the extra statistics options
+    When I analyse the starting position with a limit of 1 lines at depth 12
+    Then the worker turns on the WDL option
+    And the worker turns on the moves-left option
+    And the worker turns on the EPS option
+
   Scenario: Read the thread limit from the engine
     Given a fake engine that allows 32 threads
     Then the thread limit is 32

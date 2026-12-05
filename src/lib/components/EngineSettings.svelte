@@ -6,7 +6,8 @@
 	import * as Popover from '#lib/components/ui/popover/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
-	import { LC0_NETWORKS, findLc0Network, isLc0NetworkId } from '#lib/engine/lc0.js';
+	import { STOCKFISH_BUILDS, findEngine } from '#lib/engine/engines.js';
+	import { LC0_NETWORK_GROUPS, findLc0Network, isLc0NetworkId } from '#lib/engine/lc0.js';
 	import {
 		DEFAULT_SETTINGS,
 		HASH_OPTIONS,
@@ -59,6 +60,10 @@
 
 	function updateNetwork(value: string | undefined) {
 		if (isLc0NetworkId(value)) update({ network: value });
+	}
+
+	function updateBuild(value: string | undefined) {
+		if (value === 'lite' || value === 'full') update({ engine: value });
 	}
 
 	function updateThreads(event: Event) {
@@ -140,19 +145,59 @@
 							{findLc0Network(draft.network).name}
 						</Select.Trigger>
 						<Select.Content>
-							{#each LC0_NETWORKS as network (network.id)}
+							{#each LC0_NETWORK_GROUPS as group (group.label)}
+								<Select.Group>
+									<Select.Label>{group.label}</Select.Label>
+									{#each group.networks as network (network.id)}
+										<Select.Item
+											value={network.id}
+											label={network.name}
+											title={`${network.description} Download: ${network.size}`}
+											data-testid={`network-${network.id}`}
+										>
+											<span class="flex flex-col gap-0.5">
+												<span>{network.name}</span>
+												<span class="text-muted-foreground text-xs">{network.size}</span>
+											</span>
+										</Select.Item>
+									{/each}
+								</Select.Group>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				</Field.Field>
+				<Field.FieldDescription data-testid="setting-network-description">
+					{findLc0Network(draft.network).description} Download:
+					{findLc0Network(draft.network).size}.
+				</Field.FieldDescription>
+			{:else}
+				<Field.Field orientation="horizontal">
+					<Field.FieldLabel for="setting-build">Build</Field.FieldLabel>
+					<Select.Root type="single" value={draft.engine} onValueChange={updateBuild}>
+						<Select.Trigger id="setting-build" data-testid="setting-build" size="sm">
+							{findEngine(draft.engine).name}
+						</Select.Trigger>
+						<Select.Content>
+							{#each STOCKFISH_BUILDS as build (build.id)}
 								<Select.Item
-									value={network.id}
-									label={network.name}
-									data-testid={`network-${network.id}`}
+									value={build.id}
+									label={build.name}
+									title={`${build.description} Download: ${build.size}`}
+									data-testid={`build-${build.id}`}
 								>
-									{network.name}
+									<span class="flex flex-col gap-0.5">
+										<span>{build.name}</span>
+										<span class="text-muted-foreground text-xs">{build.size}</span>
+									</span>
 								</Select.Item>
 							{/each}
 						</Select.Content>
 					</Select.Root>
 				</Field.Field>
-			{:else}
+				<Field.FieldDescription data-testid="setting-build-description">
+					{findEngine(draft.engine).description} Download: {findEngine(draft.engine).size}.
+				</Field.FieldDescription>
+
 				<Field.Field orientation="horizontal">
 					<Field.FieldLabel for="setting-memory">Memory</Field.FieldLabel>
 					<Select.Root type="single" value={String(draft.hash)} onValueChange={updateMemory}>

@@ -2,6 +2,7 @@ import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
 import { expect } from 'vitest';
 import {
 	DEFAULT_ENGINE,
+	ENGINE_FAMILIES,
 	ENGINES,
 	engineAssets,
 	findEngine,
@@ -9,7 +10,7 @@ import {
 	threadsAvailable,
 	type EngineId
 } from '../lib/engine/engines.js';
-import type { Lc0NetworkId } from '../lib/engine/lc0.js';
+import { LC0_NETWORKS, LC0_NETWORK_GROUPS, type Lc0NetworkId } from '../lib/engine/lc0.js';
 import { EngineClient, type EngineStatus } from '../lib/engine/client.svelte.js';
 import { workerUrl } from '../lib/engine/worker.js';
 import { FakeWorker } from './support/engine.js';
@@ -172,6 +173,35 @@ describeFeature(feature, ({ Scenario }) => {
 
 		Then('the catalogue offers {string}', (_ctx, name: string) => {
 			expect(ENGINES.map((engine) => engine.name)).toContain(name);
+		});
+	});
+
+	Scenario('Describe every choice', ({ Given, Then, And }) => {
+		Given('the engine catalogue', () => {
+			expect(ENGINE_FAMILIES.length).toBeGreaterThanOrEqual(2);
+		});
+
+		Then('every engine family has a description and a size', () => {
+			for (const family of ENGINE_FAMILIES) {
+				expect(family.description.length).toBeGreaterThan(10);
+				expect(family.size.length).toBeGreaterThan(0);
+			}
+		});
+
+		And('every Leela network has a description and a download size', () => {
+			for (const network of LC0_NETWORKS) {
+				expect(network.description.length).toBeGreaterThan(10);
+				expect(network.size).toMatch(/\d/);
+			}
+		});
+
+		And('every Leela network belongs to a group', () => {
+			const grouped = LC0_NETWORK_GROUPS.flatMap((group) => group.networks);
+			expect(grouped).toHaveLength(LC0_NETWORKS.length);
+
+			for (const group of LC0_NETWORK_GROUPS) {
+				expect(group.label.length).toBeGreaterThan(0);
+			}
 		});
 	});
 

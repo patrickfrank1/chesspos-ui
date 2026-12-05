@@ -12,9 +12,15 @@ class FakeEngine {
 	hash = 0;
 	threads = 0;
 
-	constructor(isolated = false, maxThreads?: number, engineId: EngineId = 'lite') {
+	constructor(
+		isolated = false,
+		maxThreads?: number,
+		engineId: EngineId = 'lite',
+		options: string[] = []
+	) {
 		this.client = new EngineClient(findEngine(engineId), isolated, () => this.worker);
 		this.client.start();
+		for (const option of options) this.worker.send(option);
 		if (maxThreads !== undefined) {
 			this.worker.send(`option name Threads type spin default 1 min 1 max ${maxThreads}`);
 		}
@@ -98,6 +104,38 @@ describeFeature(feature, ({ Scenario }) => {
 
 		And('the worker has not asked for threads', () => {
 			expect(engine.worker.sent.some((line) => line.includes('Threads'))).toBe(false);
+		});
+	});
+
+	Scenario('Ask Leela for its extra statistics', ({ Given, When, Then, And }) => {
+		let engine: FakeEngine;
+
+		Given('a ready Leela fake engine with the extra statistics options', () => {
+			engine = new FakeEngine(true, undefined, 'lc0', [
+				'option name UCI_ShowWDL type check default false',
+				'option name UCI_ShowMovesLeft type check default false',
+				'option name UCI_ShowEPS type check default false'
+			]);
+			expect(engine.client.status).toBe('ready');
+		});
+
+		When(
+			'I analyse the starting position with a limit of {int} lines at depth {int}',
+			(_ctx, lines: number, depth: number) => {
+				engine.client.analyse(START_FEN, { depth, multipv: lines });
+			}
+		);
+
+		Then('the worker turns on the WDL option', () => {
+			expect(engine.worker.sent).toContain('setoption name UCI_ShowWDL value true');
+		});
+
+		And('the worker turns on the moves-left option', () => {
+			expect(engine.worker.sent).toContain('setoption name UCI_ShowMovesLeft value true');
+		});
+
+		And('the worker turns on the EPS option', () => {
+			expect(engine.worker.sent).toContain('setoption name UCI_ShowEPS value true');
 		});
 	});
 

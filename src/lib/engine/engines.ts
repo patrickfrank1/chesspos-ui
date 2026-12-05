@@ -8,6 +8,14 @@ import { DEFAULT_LC0_NETWORK, findLc0Network, type Lc0NetworkId } from './lc0.js
 export type EngineId = 'lite' | 'full' | 'lc0';
 export type EngineVariant = 'single' | 'multi';
 export type EngineKind = 'stockfish' | 'lc0';
+export type EngineFamilyId = 'stockfish' | 'lc0';
+
+export interface EngineFamily {
+	id: EngineFamilyId;
+	name: string;
+	description: string;
+	size: string;
+}
 
 export interface EngineAssets {
 	script: string;
@@ -29,6 +37,7 @@ export interface Engine {
 	id: EngineId;
 	kind: EngineKind;
 	name: string;
+	description: string;
 	size: string;
 	wasm: Record<EngineVariant, string>;
 }
@@ -38,6 +47,7 @@ export const ENGINES: Engine[] = [
 		id: 'lite',
 		kind: 'stockfish',
 		name: 'Stockfish 19 Lite',
+		description: 'Fast and small. A good default for quick analysis and older machines.',
 		size: '1.8 MB',
 		wasm: { multi: liteMultiWasm, single: liteSingleWasm }
 	},
@@ -45,6 +55,7 @@ export const ENGINES: Engine[] = [
 		id: 'full',
 		kind: 'stockfish',
 		name: 'Stockfish 19 Full',
+		description: 'The strongest Stockfish build. Searches deeper, but the download is much larger.',
 		size: '94 MB',
 		wasm: { multi: fullMultiWasm, single: fullSingleWasm }
 	},
@@ -52,8 +63,27 @@ export const ENGINES: Engine[] = [
 		id: 'lc0',
 		kind: 'lc0',
 		name: 'Leela Chess Zero',
+		description:
+			'Neural engine. The network you pick sets its strength and whether it plays like a human.',
 		size: '38 MB',
 		wasm: { multi: lc0Wasm, single: lc0Wasm }
+	}
+];
+
+export const STOCKFISH_BUILDS = ENGINES.filter((engine) => engine.kind === 'stockfish');
+
+export const ENGINE_FAMILIES: EngineFamily[] = [
+	{
+		id: 'stockfish',
+		name: 'Stockfish 19',
+		description: 'Classical engine with very strong tactics.',
+		size: '1.8 MB or 94 MB'
+	},
+	{
+		id: 'lc0',
+		name: 'Leela Chess Zero',
+		description: 'Neural engine with classical and human-like networks.',
+		size: '38 MB + network'
 	}
 ];
 
@@ -63,6 +93,16 @@ export function findEngine(id: EngineId): Engine {
 	const engine = ENGINES.find((candidate) => candidate.id === id);
 	if (!engine) throw new Error(`Unknown engine: ${id}`);
 	return engine;
+}
+
+export function engineFamilyId(id: EngineId): EngineFamilyId {
+	return id === 'lc0' ? 'lc0' : 'stockfish';
+}
+
+export function findEngineFamily(id: EngineFamilyId): EngineFamily {
+	const family = ENGINE_FAMILIES.find((candidate) => candidate.id === id);
+	if (!family) throw new Error(`Unknown engine family: ${id}`);
+	return family;
 }
 
 /** Multi-threaded builds need the page to be cross-origin isolated. */

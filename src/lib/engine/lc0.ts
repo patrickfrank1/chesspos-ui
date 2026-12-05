@@ -21,6 +21,9 @@ export type Lc0NetworkId =
 export interface Lc0Network {
 	id: Lc0NetworkId;
 	name: string;
+	description: string;
+	/** What this network downloads on top of the shared engine. */
+	size: string;
 	rating?: number;
 	/** A network file which replaces the embedded one. */
 	network?: string;
@@ -35,6 +38,8 @@ function maia(rating: number): Lc0Network {
 	return {
 		id,
 		name: `Maia ${rating}`,
+		description: `Plays like a human rated about ${rating}. Useful for reviewing games at that level.`,
+		size: '4.7 MB',
 		rating,
 		network: `/lc0/networks/${id}.pb.gz`,
 		model: `/lc0/models/${id}.onnx`
@@ -45,11 +50,17 @@ export const LC0_NETWORKS: Lc0Network[] = [
 	{
 		id: 'embedded',
 		name: 'Small net (t1-256x10)',
+		description:
+			"Leela's default network. A good balance of strength and download size for casual analysis.",
+		size: '78 MB',
 		model: '/lc0/models/default.onnx'
 	},
 	{
 		id: 'large',
 		name: 'Large net (t1-512x15x8h)',
+		description:
+			'The strongest classical network here. Best positional play, but a large download and slower search.',
+		size: '473 MB',
 		network: '/lc0/networks/large.pb.gz',
 		model: '/lc0/models/large.onnx'
 	},
@@ -63,6 +74,22 @@ export const LC0_NETWORKS: Lc0Network[] = [
 	maia(1800),
 	maia(1900),
 	maia(2200)
+];
+
+export interface Lc0NetworkGroup {
+	label: string;
+	networks: Lc0Network[];
+}
+
+export const LC0_NETWORK_GROUPS: Lc0NetworkGroup[] = [
+	{
+		label: 'Classical networks',
+		networks: LC0_NETWORKS.filter((network) => network.rating === undefined)
+	},
+	{
+		label: 'Human-like networks',
+		networks: LC0_NETWORKS.filter((network) => network.rating !== undefined)
+	}
 ];
 
 export function findLc0Network(id: Lc0NetworkId): Lc0Network {

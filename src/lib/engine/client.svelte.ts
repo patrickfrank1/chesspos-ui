@@ -1,3 +1,4 @@
+import { SvelteSet } from 'svelte/reactivity';
 import { downloadWasm, type DownloadProgress } from './download.js';
 import {
 	engineAssets,
@@ -7,7 +8,7 @@ import {
 	type EngineVariant
 } from './engines.js';
 import { DEFAULT_LC0_NETWORK, type Lc0NetworkId } from './lc0.js';
-import { parseUciLine, type Score, type UciInfo } from './uci.js';
+import { parseUciLine, type Score, type UciInfo, type Wdl } from './uci.js';
 import { createEngineWorker, type SpawnWorker, type WorkerLike } from './worker.js';
 
 export type EngineStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -30,6 +31,11 @@ export interface AnalysisLine {
 	time?: number;
 	seldepth?: number;
 	hashfull?: number;
+	tbhits?: number;
+	wdl?: Wdl;
+	movesleft?: number;
+	eps?: number;
+	cpuload?: number;
 }
 
 interface SearchRequest {
@@ -67,6 +73,7 @@ export class EngineClient {
 	private stopping = false;
 	private queued: SearchRequest | null = null;
 	private active: SearchRequest | null = null;
+	private options = new SvelteSet<string>();
 
 	constructor(
 		engine: Engine,
@@ -212,6 +219,16 @@ export class EngineClient {
 		if (this.engine.kind === 'stockfish' && this.variant === 'multi') {
 			this.send(`setoption name Threads value ${request.settings.threads ?? 1}`);
 		}
+		// Ask the engine for the optional statistics it can report.
+		if (this.options.has('UCI_ShowWDL')) {
+			this.send('setoption name UCI_ShowWDL value true');
+		}
+		if (this.engine.kind === 'lc0' && this.options.has('UCI_ShowMovesLeft')) {
+			this.send('setoption name UCI_ShowMovesLeft value true');
+		}
+		if (this.engine.kind === 'lc0' && this.options.has('UCI_ShowEPS')) {
+			this.send('setoption name UCI_ShowEPS value true');
+		}
 		this.send(`setoption name MultiPV value ${request.settings.multipv}`);
 		this.send(`position fen ${request.fen}`);
 		this.send(
@@ -244,6 +261,7 @@ export class EngineClient {
 				}
 				break;
 			case 'option':
+				this.options.add(event.option.name);
 				if (event.option.name === 'Threads' && event.option.max !== undefined) {
 					this.maxThreads = Math.min(event.option.max, 32);
 				}
@@ -272,7 +290,12 @@ export class EngineClient {
 			nps: info.nps,
 			time: info.time,
 			seldepth: info.seldepth,
-			hashfull: info.hashfull
+			hashfull: info.hashfull,
+			tbhits: info.tbhits,
+			wdl: info.wdl,
+			movesleft: info.movesleft,
+			eps: info.eps,
+			cpuload: info.cpuload
 		};
 
 		this.lines = [...this.lines.filter((entry) => entry.multipv !== info.multipv), line].sort(

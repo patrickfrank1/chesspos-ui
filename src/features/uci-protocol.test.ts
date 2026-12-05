@@ -147,6 +147,35 @@ describeFeature(feature, ({ Scenario }) => {
 		});
 	});
 
+	Scenario("Read Leela's extra statistics", ({ Given, When, Then, And }) => {
+		let line = '';
+		let info: UciInfo;
+
+		Given('the UCI line {string}', (_ctx, value: string) => {
+			line = value;
+		});
+
+		When('the line is parsed', () => {
+			info = parseInfo(line);
+		});
+
+		Then('the WDL is {int} {int} {int}', (_ctx, win: number, draw: number, loss: number) => {
+			expect(info.wdl).toEqual({ win, draw, loss });
+		});
+
+		And('there are {int} tablebase hits', (_ctx, hits: number) => {
+			expect(info.tbhits).toBe(hits);
+		});
+
+		And('the moves left estimate is {int}', (_ctx, moves: number) => {
+			expect(info.movesleft).toBe(moves);
+		});
+
+		And('the EPS is {string}', (_ctx, eps: string) => {
+			expect(info.eps).toBe(Number(eps));
+		});
+	});
+
 	Scenario('Read the engine options', ({ Given, When, Then, And }) => {
 		let line = '';
 		let event: UciEvent;

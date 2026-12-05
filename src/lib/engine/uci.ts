@@ -8,6 +8,12 @@ export interface UciOption {
 	max?: number;
 }
 
+export interface Wdl {
+	win: number;
+	draw: number;
+	loss: number;
+}
+
 export interface UciInfo {
 	depth: number;
 	seldepth?: number;
@@ -17,6 +23,11 @@ export interface UciInfo {
 	nps?: number;
 	time?: number;
 	hashfull?: number;
+	tbhits?: number;
+	wdl?: Wdl;
+	movesleft?: number;
+	eps?: number;
+	cpuload?: number;
 	pv: string[];
 }
 
@@ -77,6 +88,25 @@ function parseInfo(line: string): UciInfo {
 			case 'hashfull':
 				info.hashfull = Number(tokens[++index]);
 				break;
+			case 'tbhits':
+				info.tbhits = Number(tokens[++index]);
+				break;
+			case 'cpuload':
+				info.cpuload = Number(tokens[++index]);
+				break;
+			case 'movesleft':
+				info.movesleft = Number(tokens[++index]);
+				break;
+			case 'eps':
+				info.eps = Number(tokens[++index]);
+				break;
+			case 'wdl': {
+				const win = Number(tokens[++index]);
+				const draw = Number(tokens[++index]);
+				const loss = Number(tokens[++index]);
+				info.wdl = { win, draw, loss };
+				break;
+			}
 			case 'score': {
 				const kind = tokens[++index];
 				const value = Number(tokens[++index]);

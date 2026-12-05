@@ -6,7 +6,12 @@
 	import EngineSettings from '#lib/components/EngineSettings.svelte';
 	import type { AnalysisLine, EngineClient } from '#lib/engine/client.svelte.js';
 	import { downloadPercent } from '#lib/engine/download.js';
-	import { ENGINES, findEngine, variantLabel, type EngineId } from '#lib/engine/engines.js';
+	import {
+		ENGINE_FAMILIES,
+		engineFamilyId,
+		findEngineFamily,
+		variantLabel
+	} from '#lib/engine/engines.js';
 	import { findLc0Network } from '#lib/engine/lc0.js';
 	import { tokenizePv, type PvMoveToken } from '#lib/engine/pv.js';
 	import type { PreviewState } from '#lib/engine/preview.js';
@@ -41,6 +46,7 @@
 	}
 
 	let turn = $derived<'w' | 'b'>(fen.split(' ')[1] === 'b' ? 'b' : 'w');
+	let family = $derived(engineFamilyId(settings.engine));
 	let best = $derived(client && client.lines.length > 0 ? client.lines[0] : null);
 	let threadsAvailable = $derived(
 		client?.variant === 'multi' && client?.engine.kind === 'stockfish'
@@ -87,9 +93,12 @@
 		else client?.pause();
 	}
 
-	function changeEngine(value: string | undefined) {
-		if (!value || !ENGINES.some((engine) => engine.id === value)) return;
-		onchange({ ...settings, engine: value as EngineId });
+	function changeFamily(value: string | undefined) {
+		if (value === 'lc0') {
+			onchange({ ...settings, engine: 'lc0' });
+		} else if (value === 'stockfish') {
+			onchange({ ...settings, engine: settings.engine === 'full' ? 'full' : 'lite' });
+		}
 	}
 
 	function compact(value: number | undefined): string {
@@ -98,29 +107,38 @@
 		if (value >= 1_000) return `${Math.round(value / 1_000)}k`;
 		return String(value);
 	}
+
+	function wdlText(wdl: NonNullable<AnalysisLine['wdl']>): string {
+		const total = wdl.win + wdl.draw + wdl.loss;
+		if (total <= 0) return '—';
+
+		return `${Math.round((wdl.win / total) * 100)} / ${Math.round((wdl.draw / total) * 100)} / ${Math.round((wdl.loss / total) * 100)}%`;
+	}
 </script>
 
 <section data-testid="analysis-panel" class="flex h-full min-h-0 flex-col gap-2">
 	<header class="flex shrink-0 flex-col gap-1 border-b pb-2">
 		<div class="flex items-center gap-2">
-			<Select.Root type="single" value={settings.engine} onValueChange={changeEngine}>
+			<Select.Root type="single" value={family} onValueChange={changeFamily}>
 				<Select.Trigger
 					class="min-w-0 flex-1"
 					size="sm"
 					data-testid="engine-select"
 					aria-label="Engine"
 				>
-					{findEngine(settings.engine).name}
+					{findEngineFamily(family).name}
 				</Select.Trigger>
 				<Select.Content>
-					{#each ENGINES as option (option.id)}
+					{#each ENGINE_FAMILIES as option (option.id)}
 						<Select.Item
 							value={option.id}
 							label={option.name}
+							title={`${option.description} ${option.size}`}
 							data-testid={`engine-option-${option.id}`}
 						>
 							<span class="flex flex-col gap-0.5">
 								<span>{option.name}</span>
+								<span class="text-muted-foreground text-xs">{option.description}</span>
 								<span class="text-muted-foreground text-xs">{option.size}</span>
 							</span>
 						</Select.Item>
@@ -198,10 +216,54 @@
 		</dl>
 
 		{#if settings.advanced}
-			<p class="text-muted-foreground text-xs tabular-nums" data-testid="advanced-stats">
-				Nodes {compact(best.nodes)} · Speed {compact(best.nps)} n/s · Sel. depth {best.seldepth ??
-					'—'} · Hash {best.hashfull !== undefined ? `${Math.round(best.hashfull / 10)}%` : '—'}
-			</p>
+			<dl class="grid shrink-0 grid-cols-2 gap-x-4 gap-y-1 text-xs" data-testid="advanced-stats">
+				<div class="flex items-baseline gap-1.5">
+					<dt class="text-muted-foreground" title="Selective depth">Sel. depth</dt>
+					<dd class="tabular-nums" data-testid="adv-seldepth">{best.seldepth ?? '—'}</dd>
+				</div>
+				<div class="flex items-baseline gap-1.5">
+					<dt class="text-muted-foreground">Nodes</dt>
+					<dd class="tabular-nums" data-testid="adv-nodes">{compact(best.nodes)}</dd>
+				</div>
+				<div class="flex items-baseline gap-1.5">
+					<dt class="text-muted-foreground" title="Nodes per second">Speed</dt>
+					<dd class="tabular-nums" data-testid="adv-nps">{compact(best.nps)} n/s</dd>
+				</div>
+				<div class="flex items-baseline gap-1.5">
+					<dt class="text-muted-foreground" title="Transposition table usage">Hash</dt>
+					<dd class="tabular-nums" data-testid="adv-hash">
+						{best.hashfull !== undefined ? `${Math.round(best.hashfull / 10)}%` : '—'}
+					</dd>
+				</div>
+				<div class="flex items-baseline gap-1.5">
+					<dt class="text-muted-foreground" title="Tablebase hits">TB hits</dt>
+					<dd class="tabular-nums" data-testid="adv-tbhits">{compact(best.tbhits)}</dd>
+				</div>
+				<div class="flex items-baseline gap-1.5">
+					<dt class="text-muted-foreground" title="Win / draw / loss">W/D/L</dt>
+					<dd class="tabular-nums" data-testid="adv-wdl">
+						{best.wdl ? wdlText(best.wdl) : '—'}
+					</dd>
+				</div>
+				{#if client.engine.kind === 'lc0' || best.movesleft !== undefined}
+					<div class="flex items-baseline gap-1.5">
+						<dt class="text-muted-foreground" title="Estimated plies left">Moves left</dt>
+						<dd class="tabular-nums" data-testid="adv-movesleft">{best.movesleft ?? '—'}</dd>
+					</div>
+				{/if}
+				{#if client.engine.kind === 'lc0' || best.eps !== undefined}
+					<div class="flex items-baseline gap-1.5">
+						<dt class="text-muted-foreground" title="Edge policy score">EPS</dt>
+						<dd class="tabular-nums" data-testid="adv-eps">{best.eps ?? '—'}</dd>
+					</div>
+				{/if}
+				{#if best.cpuload !== undefined}
+					<div class="flex items-baseline gap-1.5">
+						<dt class="text-muted-foreground">CPU</dt>
+						<dd class="tabular-nums" data-testid="adv-cpuload">{best.cpuload}%</dd>
+					</div>
+				{/if}
+			</dl>
 		{/if}
 
 		<div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">

@@ -1,12 +1,28 @@
 @e2e
 Feature: Analysis settings UI
 
-  Scenario: Choose the full engine
+  Scenario: Choose the full Stockfish build
     Given the home page is open in play mode
     When the analysis shows a principal variation
-    And I choose the full engine
+    And I open the analysis settings
+    And I choose the full build
+    And I apply the settings
     Then the engine is "Stockfish 19 Full"
     And the analysis shows a principal variation
+
+  Scenario: Show the build download size
+    Given the home page is open in play mode
+    When the analysis shows a principal variation
+    And I open the analysis settings
+    Then the build description shows "1.8 MB"
+
+  Scenario: Show the advanced statistics
+    Given the home page is open in play mode
+    When the analysis shows a principal variation
+    And I open the analysis settings
+    And I turn on the advanced stats
+    And I apply the settings
+    Then I see the advanced statistics
 
   Scenario: Show several lines
     Given the home page is open in play mode
