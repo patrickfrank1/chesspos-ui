@@ -1,0 +1,94 @@
+import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
+import { expect } from 'vitest';
+import { EngineClient } from '../lib/engine/client.svelte.js';
+import { findEngine } from '../lib/engine/engines.js';
+import { FakeWorker, START_FEN } from './support/engine.js';
+
+const feature = await loadFeature('./engine-options.feature');
+
+class FakeEngine {
+	worker = new FakeWorker();
+	client: EngineClient;
+	hash = 0;
+	threads = 0;
+
+	constructor(isolated = false) {
+		this.client = new EngineClient(findEngine('lite'), isolated, () => this.worker);
+		this.client.start();
+		this.worker.send('uciok');
+		this.worker.send('readyok');
+	}
+}
+
+describeFeature(feature, ({ Scenario }) => {
+	Scenario('Apply the memory and thread options', ({ Given, When, Then, And }) => {
+		let engine: FakeEngine;
+
+		Given('a ready multi-threaded fake engine', () => {
+			engine = new FakeEngine(true);
+			expect(engine.client.status).toBe('ready');
+		});
+
+		When(
+			'I analyse the starting position with {int} MB of memory and {int} threads',
+			(_ctx, hash: number, threads: number) => {
+				engine.hash = hash;
+				engine.threads = threads;
+				engine.client.analyse(START_FEN, { depth: 12, multipv: 1, hash, threads });
+			}
+		);
+
+		Then('the worker receives the memory option', () => {
+			expect(engine.worker.sent).toContain(`setoption name Hash value ${engine.hash}`);
+		});
+
+		And('the worker receives the thread option', () => {
+			expect(engine.worker.sent).toContain(`setoption name Threads value ${engine.threads}`);
+		});
+	});
+
+	Scenario('Do not send threads to a single-threaded engine', ({ Given, When, Then, And }) => {
+		let engine: FakeEngine;
+
+		Given('a ready fake engine', () => {
+			engine = new FakeEngine(false);
+		});
+
+		When(
+			'I analyse the starting position with {int} MB of memory and {int} threads',
+			(_ctx, hash: number, threads: number) => {
+				engine.hash = hash;
+				engine.threads = threads;
+				engine.client.analyse(START_FEN, { depth: 12, multipv: 1, hash, threads });
+			}
+		);
+
+		Then('the worker receives the memory option', () => {
+			expect(engine.worker.sent).toContain(`setoption name Hash value ${engine.hash}`);
+		});
+
+		And('the worker has not asked for threads', () => {
+			expect(engine.worker.sent.some((line) => line.includes('Threads'))).toBe(false);
+		});
+	});
+
+	Scenario('Keep the raw engine output', ({ Given, When, Then, And }) => {
+		let engine: FakeEngine;
+
+		Given('a ready fake engine', () => {
+			engine = new FakeEngine();
+		});
+
+		When('the engine sends {string}', (_ctx, line: string) => {
+			engine.worker.send(line);
+		});
+
+		Then('the raw log contains the engine line', () => {
+			expect(engine.client.raw).toContain('< info depth 1 multipv 1 pv e2e4');
+		});
+
+		And('the raw log contains the UCI handshake', () => {
+			expect(engine.client.raw).toContain('> uci');
+		});
+	});
+});

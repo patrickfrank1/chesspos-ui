@@ -8,6 +8,8 @@ export type SearchState = 'idle' | 'searching' | 'paused';
 export interface SearchSettings {
 	depth: number | 'infinite';
 	multipv: number;
+	hash?: number;
+	threads?: number;
 }
 
 export interface AnalysisLine {
@@ -38,6 +40,7 @@ export class EngineClient {
 	error = $state('');
 	search = $state<SearchState>('idle');
 	lines = $state<AnalysisLine[]>([]);
+	raw = $state<string[]>([]);
 	fen = $state('');
 	variant: EngineVariant;
 	engine: Engine;
@@ -68,7 +71,7 @@ export class EngineClient {
 
 		worker.onmessage = (event) => this.handleLine(String(event.data));
 		worker.onerror = (event) => this.fail(event.message || 'The engine failed to start.');
-		worker.postMessage('uci');
+		this.send('uci');
 	}
 
 	/**
@@ -93,7 +96,7 @@ export class EngineClient {
 		this.search = 'paused';
 
 		if (this.engineSearching && !this.stopping) {
-			this.worker?.postMessage('stop');
+			this.send('stop');
 			this.stopping = true;
 		}
 	}
@@ -114,14 +117,14 @@ export class EngineClient {
 		this.queued = null;
 		this.search = 'idle';
 		this.fen = '';
+		this.raw = [];
 	}
 
 	private pump() {
-		const worker = this.worker;
-		if (!worker || this.status !== 'ready' || this.stopping) return;
+		if (!this.worker || this.status !== 'ready' || this.stopping) return;
 
 		if (this.engineSearching) {
-			worker.postMessage('stop');
+			this.send('stop');
 			this.stopping = true;
 			return;
 		}
@@ -130,9 +133,13 @@ export class EngineClient {
 		if (!request) return;
 
 		this.queued = null;
-		worker.postMessage(`setoption name MultiPV value ${request.settings.multipv}`);
-		worker.postMessage(`position fen ${request.fen}`);
-		worker.postMessage(
+		this.send(`setoption name Hash value ${request.settings.hash ?? 64}`);
+		if (this.variant === 'multi') {
+			this.send(`setoption name Threads value ${request.settings.threads ?? 1}`);
+		}
+		this.send(`setoption name MultiPV value ${request.settings.multipv}`);
+		this.send(`position fen ${request.fen}`);
+		this.send(
 			request.settings.depth === 'infinite' ? 'go infinite' : `go depth ${request.settings.depth}`
 		);
 		this.engineSearching = true;
@@ -140,6 +147,7 @@ export class EngineClient {
 	}
 
 	private handleLine(line: string) {
+		this.record('<', line);
 		const event = parseUciLine(line);
 
 		switch (event.type) {
@@ -147,7 +155,7 @@ export class EngineClient {
 				this.name = event.name;
 				break;
 			case 'uciok':
-				this.worker?.postMessage('isready');
+				this.send('isready');
 				break;
 			case 'readyok':
 				this.status = 'ready';
@@ -200,6 +208,15 @@ export class EngineClient {
 		}
 
 		if (this.search === 'searching') this.search = 'idle';
+	}
+
+	private send(command: string) {
+		this.worker?.postMessage(command);
+		this.record('>', command);
+	}
+
+	private record(direction: '<' | '>', line: string) {
+		this.raw = [...this.raw, `${direction} ${line}`].slice(-300);
 	}
 
 	private fail(message: string) {

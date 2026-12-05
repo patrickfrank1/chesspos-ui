@@ -17,7 +17,14 @@
 	import { describeStatus } from '#lib/chess/status.js';
 	import type { BoardMove, LegalMove, SetupPiece } from '#lib/chess/types.js';
 	import { EngineClient } from '#lib/engine/client.svelte.js';
-	import { DEFAULT_ENGINE, findEngine } from '#lib/engine/engines.js';
+	import { findEngine } from '#lib/engine/engines.js';
+	import {
+		DEFAULT_SETTINGS,
+		THREADS_MAX,
+		loadSettings,
+		saveSettings,
+		type AnalysisSettings
+	} from '#lib/engine/settings.js';
 	import { onMount } from 'svelte';
 
 	const requestedFen = page.url.searchParams.get('fen');
@@ -30,24 +37,40 @@
 	let tab = $state('moves');
 	let rightTab = $state('analysis');
 	let engine = $state<EngineClient | null>(null);
+	let settings = $state<AnalysisSettings>({ ...DEFAULT_SETTINGS });
+	let threadsMax = $state(THREADS_MAX);
+	let settingsReady = $state(false);
 
 	onMount(() => {
-		const client = new EngineClient(findEngine(DEFAULT_ENGINE), crossOriginIsolated);
+		settings = loadSettings();
+		threadsMax = Math.min(THREADS_MAX, navigator.hardwareConcurrency || 1);
+		settingsReady = true;
+	});
+
+	$effect(() => {
+		if (!settingsReady) return;
+		saveSettings(settings);
+	});
+
+	// A different engine means a different worker, so the client is rebuilt.
+	$effect(() => {
+		const client = new EngineClient(findEngine(settings.engine), crossOriginIsolated);
 		client.start();
 		engine = client;
 
 		return () => client.dispose();
 	});
+
 	let fen = $derived(tree.current.fen);
 	let lastMove = $derived(tree.current.move);
 	let status = $derived(describeStatus(new Chess(tree.current.fen)));
 	let finished = $derived(new Chess(tree.current.fen).isGameOver());
 
-	const ANALYSIS = { depth: 12, multipv: 1 };
 	let wasAnalysing = false;
+	let applied: { client: EngineClient; fen: string; key: string } | null = null;
 
-	// Analysis follows the current position while the Analysis tab is open in
-	// play mode, and pauses in setup mode or on another tab.
+	// Analysis follows the current position and settings while the Analysis tab
+	// is open in play mode, and pauses in setup mode or on another tab.
 	$effect(() => {
 		const client = engine;
 		if (!client || client.status !== 'ready') return;
@@ -65,8 +88,21 @@
 			if (client.search === 'paused') client.resume();
 		}
 
-		if (client.fen !== fen) client.analyse(fen, ANALYSIS);
+		const key = `${settings.depth}|${settings.multipv}|${settings.hash}|${settings.threads}`;
+		if (!applied || applied.client !== client || applied.fen !== fen || applied.key !== key) {
+			applied = { client, fen, key };
+			client.analyse(fen, {
+				depth: settings.depth,
+				multipv: settings.multipv,
+				hash: settings.hash,
+				threads: settings.threads
+			});
+		}
 	});
+
+	function applySettings(next: AnalysisSettings) {
+		settings = next;
+	}
 
 	const setupPosition = new SetupPosition();
 	let setupFen = $state(setupPosition.fen);
@@ -320,7 +356,15 @@
 					</Tabs.List>
 
 					<Tabs.Content value="analysis" class="min-h-0 flex-1 overflow-y-auto">
-						<AnalysisPanel client={engine} {fen} {status} {finished} />
+						<AnalysisPanel
+							client={engine}
+							{fen}
+							{status}
+							{finished}
+							{settings}
+							{threadsMax}
+							onchange={applySettings}
+						/>
 					</Tabs.Content>
 
 					<Tabs.Content value="explanations" class="min-h-0 flex-1 overflow-y-auto">
