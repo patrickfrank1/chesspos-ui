@@ -8,6 +8,7 @@
 	import ImportWidget from '#lib/components/ImportWidget.svelte';
 	import MoveHistory from '#lib/components/MoveHistory.svelte';
 	import SetupPalette from '#lib/components/SetupPalette.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Resizable from '#lib/components/ui/resizable/index.js';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
@@ -20,6 +21,14 @@
 	import type { BoardMove, LegalMove, SetupPiece } from '#lib/chess/types.js';
 	import { EngineClient } from '#lib/engine/client.svelte.js';
 	import { findEngine } from '#lib/engine/engines.js';
+	import { replayPvMoves } from '#lib/engine/pv.js';
+	import {
+		isPreviewValid,
+		previewPosition,
+		startPreview,
+		stepPreview,
+		type PreviewState
+	} from '#lib/engine/preview.js';
 	import {
 		DEFAULT_SETTINGS,
 		loadSettings,
@@ -40,6 +49,8 @@
 	let engine = $state<EngineClient | null>(null);
 	let settings = $state<AnalysisSettings>({ ...DEFAULT_SETTINGS });
 	let settingsReady = $state(false);
+	// A move in an analysis line, shown on the board without touching the tree.
+	let preview = $state<PreviewState | null>(null);
 
 	onMount(() => {
 		settings = loadSettings();
@@ -70,6 +81,18 @@
 	let lastMove = $derived(tree.current.move);
 	let status = $derived(describeStatus(new Chess(tree.current.fen)));
 	let finished = $derived(new Chess(tree.current.fen).isGameOver());
+	// A preview belongs to the line it came from, so a new position, another
+	// tab, or a changed variation makes it unavailable.
+	let activePreview = $derived.by<PreviewState | null>(() => {
+		if (!preview) return null;
+		if (preview.base !== fen || mode !== 'play' || rightTab !== 'analysis') return null;
+		if (!isPreviewValid(preview, engine?.lines ?? [])) return null;
+		return preview;
+	});
+	let previewInfo = $derived(activePreview ? previewPosition(activePreview) : null);
+	let displayFen = $derived(previewInfo?.fen ?? fen);
+	let displayLastMove = $derived(previewInfo?.lastMove ?? lastMove);
+	let displayStatus = $derived(previewInfo ? describeStatus(new Chess(previewInfo.fen)) : status);
 	let evalScore = $derived.by<Score | null>(() => {
 		const line = engine?.lines[0];
 		if (!line?.score) return null;
@@ -114,6 +137,19 @@
 
 	function applySettings(next: AnalysisSettings) {
 		settings = next;
+	}
+
+	function previewMove(multipv: number, index: number, pv: string[]) {
+		if (activePreview?.multipv === multipv && activePreview.moves.length === index + 1) {
+			preview = null;
+			return;
+		}
+
+		preview = startPreview(fen, { multipv, pv }, index);
+	}
+
+	function copyLine(pv: string[]) {
+		tree.addLine(replayPvMoves(fen, pv));
 	}
 
 	const setupPosition = new SetupPosition();
@@ -261,6 +297,12 @@
 
 		event.preventDefault();
 
+		// While a preview is showing, the arrows walk that line instead.
+		if (activePreview) {
+			preview = stepPreview(activePreview, event.key === 'ArrowLeft' ? -1 : 1, engine?.lines ?? []);
+			return;
+		}
+
 		// The right arrow follows the first child, which is the main line.
 		if (event.key === 'ArrowLeft') {
 			tree.goBack();
@@ -286,8 +328,9 @@
 					<div class="mx-auto flex w-full max-w-[75vh] items-stretch gap-2">
 						<div class="min-w-0 flex-1">
 							<ChessBoard
-								fen={mode === 'play' ? fen : setupFen}
-								lastMove={mode === 'play' ? lastMove : null}
+								fen={mode === 'play' ? displayFen : setupFen}
+								lastMove={mode === 'play' ? displayLastMove : null}
+								interactive={activePreview === null}
 								{legalMovesFrom}
 								onMove={playMove}
 								{mode}
@@ -300,10 +343,24 @@
 						{/if}
 					</div>
 
-					<div class="mx-auto mt-0 flex w-full max-w-[75vh] items-center justify-between gap-2">
-						<p data-testid="game-status" class="text-muted-foreground text-sm" aria-live="polite">
-							{mode === 'play' ? status : 'Editing position'}
-						</p>
+					<div
+						class="mx-auto mt-0 flex w-full max-w-[75vh] flex-wrap items-center justify-between gap-2"
+					>
+						<div class="flex min-w-0 items-center gap-2">
+							<p data-testid="game-status" class="text-muted-foreground text-sm" aria-live="polite">
+								{mode === 'play' ? displayStatus : 'Editing position'}
+							</p>
+							{#if activePreview}
+								<Button
+									variant="outline"
+									size="xs"
+									data-testid="preview-exit"
+									onclick={() => (preview = null)}
+								>
+									Back to game
+								</Button>
+							{/if}
+						</div>
 						<ToggleGroup.Root
 							type="single"
 							variant="outline"
@@ -376,10 +433,13 @@
 						<AnalysisPanel
 							client={engine}
 							{fen}
+							preview={activePreview}
 							{status}
 							{finished}
 							{settings}
 							onchange={applySettings}
+							onpreview={previewMove}
+							oncopy={copyLine}
 						/>
 					</Tabs.Content>
 

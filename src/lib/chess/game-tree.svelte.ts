@@ -94,6 +94,17 @@ export class GameTree {
 		this.current = added;
 		return added;
 	}
+
+	/**
+	 * Adds a whole line as a variation from the current position, reusing moves
+	 * that are already there, and leaves the current position unchanged.
+	 */
+	addLine(inputs: MoveInput[]): GameNode[] {
+		const start = this.current;
+		const nodes = inputs.map((input) => this.addMove(input));
+		this.current = start;
+		return nodes;
+	}
 }
 
 function sameMove(move: StoredMove | null, input: StoredMove): boolean {

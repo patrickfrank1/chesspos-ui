@@ -1,25 +1,43 @@
 <script lang="ts">
+	import CopyIcon from '@lucide/svelte/icons/copy';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Progress } from '#lib/components/ui/progress/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
 	import EngineSettings from '#lib/components/EngineSettings.svelte';
-	import type { EngineClient } from '#lib/engine/client.svelte.js';
+	import type { AnalysisLine, EngineClient } from '#lib/engine/client.svelte.js';
 	import { downloadPercent } from '#lib/engine/download.js';
 	import { ENGINES, findEngine, variantLabel } from '#lib/engine/engines.js';
-	import { replayPv } from '#lib/engine/pv.js';
+	import { tokenizePv, type PvMoveToken } from '#lib/engine/pv.js';
+	import type { PreviewState } from '#lib/engine/preview.js';
 	import type { AnalysisSettings } from '#lib/engine/settings.js';
 	import { formatScore, scoreFromWhite } from '#lib/engine/uci.js';
+	import { cn } from '#lib/utils.js';
 
 	interface Props {
 		client: EngineClient | null;
 		fen: string;
+		preview: PreviewState | null;
 		status: string;
 		finished: boolean;
 		settings: AnalysisSettings;
 		onchange: (settings: AnalysisSettings) => void;
+		onpreview: (multipv: number, index: number, pv: string[]) => void;
+		oncopy: (pv: string[]) => void;
 	}
 
-	let { client, fen, status, finished, settings, onchange }: Props = $props();
+	let { client, fen, preview, status, finished, settings, onchange, onpreview, oncopy }: Props =
+		$props();
+
+	// A real space, so the variation reads as one string and copies as one.
+	const TOKEN_SEPARATOR = ' ';
+
+	function isPreviewed(multipv: number, token: PvMoveToken): boolean {
+		return preview?.multipv === multipv && preview.moves[token.index] === token.uci;
+	}
+
+	function isActivePreview(multipv: number, token: PvMoveToken): boolean {
+		return isPreviewed(multipv, token) && preview?.moves.length === token.index + 1;
+	}
 
 	let turn = $derived<'w' | 'b'>(fen.split(' ')[1] === 'b' ? 'b' : 'w');
 	let best = $derived(client && client.lines.length > 0 ? client.lines[0] : null);
@@ -179,13 +197,26 @@
 		<div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
 			<ol data-testid="analysis-lines" class="flex shrink-0 flex-col gap-2 text-sm">
 				{#each client.lines as line (line.multipv)}
-					<li data-testid="analysis-line" class="flex gap-2">
+					{@const tokens = tokenizePv(client.fen, line.pv)}
+					<li data-testid="analysis-line" class="flex items-start gap-2">
 						<span class="w-14 shrink-0 tabular-nums">
 							{line.score ? formatScore(scoreFromWhite(line.score, turn)) : '—'}
 						</span>
-						<span data-testid="analysis-moves" class="h-15 min-w-0 overflow-y-auto">
-							{replayPv(client.fen, line.pv)}
+						<span data-testid="analysis-moves" class="h-18 min-w-0 flex-1 overflow-y-auto">
+							<!-- prettier-ignore -->
+							{#each tokens as token (token.key)}{#if token.spaceBefore}{TOKEN_SEPARATOR}{/if}{#if token.kind === 'move'}{@render pvMoveButton(line, token)}{:else}<span class="text-muted-foreground align-middle">{token.text}</span>{/if}{/each}
 						</span>
+						<Button
+							variant="ghost"
+							size="icon-xs"
+							class="shrink-0"
+							data-testid="pv-copy"
+							aria-label="Copy variation"
+							title="Copy variation"
+							onclick={() => oncopy(line.pv)}
+						>
+							<CopyIcon />
+						</Button>
 					</li>
 				{/each}
 			</ol>
@@ -204,3 +235,24 @@
 		<p class="text-muted-foreground text-sm" data-testid="analysis-thinking">Thinking…</p>
 	{/if}
 </section>
+
+{#snippet pvMoveButton(line: AnalysisLine, token: PvMoveToken)}
+	<Button
+		variant="ghost"
+		size="xs"
+		class={cn(
+			'h-6 align-middle px-1 font-mono',
+			isPreviewed(line.multipv, token) && 'bg-muted',
+			isActivePreview(line.multipv, token) &&
+				'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground'
+		)}
+		data-testid="pv-move"
+		data-from={token.from}
+		data-to={token.to}
+		aria-label={token.san}
+		aria-current={isActivePreview(line.multipv, token) ? 'true' : undefined}
+		onclick={() => onpreview(line.multipv, token.index, line.pv)}
+	>
+		{token.san}
+	</Button>
+{/snippet}
