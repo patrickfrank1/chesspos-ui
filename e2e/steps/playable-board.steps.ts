@@ -4,7 +4,9 @@ import { clickSquare, dragPiece, expectPiece } from '../support/chessboard';
 
 const { Given, When, Then } = createBdd();
 
-async function openHome(page: Page, url = '/') {
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+async function openHome(page: Page, url = `/?fen=${encodeURIComponent(START_FEN)}`) {
 	await page.goto(url);
 	await expect(page.locator('.cm-chessboard')).toBeVisible({ timeout: 30000 });
 }

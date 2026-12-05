@@ -10,6 +10,16 @@
 
 	let { tree }: Props = $props();
 
+	let list = $state<HTMLDivElement | null>(null);
+
+	$effect(() => {
+		void tree.current.id;
+		const current = list?.querySelector<HTMLElement>('[aria-current="true"]');
+		if (current && typeof current.scrollIntoView === 'function') {
+			current.scrollIntoView({ block: 'nearest' });
+		}
+	});
+
 	// A real space, so the history reads as one string and copies as one.
 	const TOKEN_SEPARATOR = ' ';
 </script>
@@ -63,7 +73,7 @@
 	{:else}
 		{@const tokens = tokenizeMoveList(tree.root.children)}
 		<!-- prettier-ignore -->
-		<div data-testid="move-list" class="text-sm leading-7">{#each tokens as token (token.key)}{#if token.spaceBefore}{TOKEN_SEPARATOR}{/if}{#if token.kind === 'move'}{@render moveButton(token.node)}{:else}<span class="text-muted-foreground align-middle">{token.text}</span>{/if}{/each}</div>
+		<div bind:this={list} data-testid="move-list" class="text-sm leading-7">{#each tokens as token (token.key)}{#if token.spaceBefore}{TOKEN_SEPARATOR}{/if}{#if token.kind === 'move'}{@render moveButton(token.node)}{:else}<span class="text-muted-foreground align-middle">{token.text}</span>{/if}{/each}</div>
 	{/if}
 </section>
 

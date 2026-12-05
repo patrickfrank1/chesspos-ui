@@ -1,4 +1,5 @@
 <script lang="ts">
+	import InfoIcon from '@lucide/svelte/icons/info';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -16,9 +17,10 @@
 		threadsAvailable: boolean;
 		threadsMax: number;
 		onchange: (settings: LlmSettings, apiKey: string) => void;
+		ondeletekey: () => void;
 	}
 
-	let { settings, apiKey, threadsAvailable, threadsMax, onchange }: Props = $props();
+	let { settings, apiKey, threadsAvailable, threadsMax, onchange, ondeletekey }: Props = $props();
 
 	let open = $state(false);
 	let draft = $state<LlmSettings>({ ...DEFAULT_LLM_SETTINGS });
@@ -62,6 +64,11 @@
 	function apply() {
 		onchange(copySettings(draft), draftKey);
 		open = false;
+	}
+
+	function deleteKey() {
+		ondeletekey();
+		draftKey = '';
 	}
 
 	function updateDepth(event: Event) {
@@ -161,21 +168,36 @@
 
 			<Field.Field orientation="horizontal">
 				<Field.FieldLabel for="llm-api-key">API key</Field.FieldLabel>
-				<Input
-					id="llm-api-key"
-					data-testid="llm-api-key"
-					type="password"
-					autocomplete="off"
-					class="h-7 w-52"
-					value={draftKey}
-					placeholder="Use server environment key"
-					oninput={(event: Event) => {
-						draftKey = inputValue(event);
-					}}
-				/>
+				<div class="flex items-center gap-1">
+					<Input
+						id="llm-api-key"
+						data-testid="llm-api-key"
+						type="password"
+						autocomplete="off"
+						class="h-7 w-40"
+						value={draftKey}
+						placeholder="Use server environment key"
+						oninput={(event: Event) => {
+							draftKey = inputValue(event);
+						}}
+					/>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						data-testid="llm-delete-key"
+						disabled={!draftKey && !apiKey}
+						onclick={deleteKey}
+					>
+						Delete
+					</Button>
+				</div>
 			</Field.Field>
-			<Field.FieldDescription>
-				Sent only with your requests. It is never written to localStorage.
+			<Field.FieldDescription class="flex items-start gap-1" data-testid="llm-api-key-info">
+				<InfoIcon class="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+				<span>
+					The API key is stored locally in this browser. Use Delete to remove it from localStorage.
+				</span>
 			</Field.FieldDescription>
 
 			<Field.Separator />

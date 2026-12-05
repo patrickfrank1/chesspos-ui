@@ -3,8 +3,12 @@ import { expect } from 'vitest';
 import { findLlmProvider, isLlmProviderId } from '../lib/llm/providers.js';
 import {
 	DEFAULT_LLM_SETTINGS,
+	LLM_API_KEY_STORAGE_KEY,
+	clearLlmApiKey,
+	loadLlmApiKey,
 	loadLlmSettings,
 	normalizeLlmSettings,
+	saveLlmApiKey,
 	saveLlmSettings,
 	type LlmSettings
 } from '../lib/llm/settings.js';
@@ -24,6 +28,20 @@ function memoryStorage(initial: string | null = null) {
 	};
 }
 
+function keyStorage() {
+	const values = new Map<string, string>();
+	return {
+		getItem: (key: string) => values.get(key) ?? null,
+		setItem: (key: string, value: string) => {
+			values.set(key, value);
+		},
+		removeItem: (key: string) => {
+			values.delete(key);
+		},
+		has: (key: string) => values.has(key)
+	};
+}
+
 function providerInfo(id: string) {
 	if (!isLlmProviderId(id)) throw new Error(`Unknown provider: ${id}`);
 	return findLlmProvider(id);
@@ -32,6 +50,7 @@ function providerInfo(id: string) {
 describeFeature(feature, ({ Scenario }) => {
 	let settings: LlmSettings;
 	let storage = memoryStorage();
+	let keys = keyStorage();
 
 	Scenario('Use safe defaults', ({ Given, When, Then, And }) => {
 		Given('no saved LLM settings', () => {
@@ -93,6 +112,32 @@ describeFeature(feature, ({ Scenario }) => {
 			const saved = JSON.parse(storage.value ?? '{}') as Record<string, unknown>;
 			expect(saved).not.toHaveProperty('apiKey');
 			expect(saved).not.toHaveProperty('key');
+		});
+	});
+
+	Scenario('Persist and delete the API key', ({ Given, When, Then, And }) => {
+		Given('no saved API key', () => {
+			keys = keyStorage();
+		});
+
+		When('the API key {string} is saved', (_ctx, value: string) => {
+			saveLlmApiKey(value, keys);
+		});
+
+		Then('the loaded API key is {string}', (_ctx, value: string) => {
+			expect(loadLlmApiKey(keys)).toBe(value);
+		});
+
+		And('the key store is not empty', () => {
+			expect(keys.has(LLM_API_KEY_STORAGE_KEY)).toBe(true);
+		});
+
+		When('the stored API key is cleared', () => {
+			clearLlmApiKey(keys);
+		});
+
+		Then('the key store is empty', () => {
+			expect(keys.has(LLM_API_KEY_STORAGE_KEY)).toBe(false);
 		});
 	});
 

@@ -50,11 +50,24 @@ Feature: Explanation chat
     And I apply the LLM settings
     Then the LLM status shows "DeepSeek · deepseek-chat"
 
-  Scenario: Keep the API key in memory
+  Scenario: Store and delete the API key locally
     Given the home page is open
     And the workspace has rendered
     When I open the Explanations tab
     And I open the LLM settings
     And I set the API key to "sk-test-secret"
-    And I apply the LLM settings
+    Then the API key storage notice is visible
+    When I apply the LLM settings
+    Then localStorage contains "sk-test-secret"
+    When I reopen the LLM settings
+    And I delete the stored API key
     Then localStorage does not contain "sk-test-secret"
+
+  Scenario: Start an analysis before asking the agent
+    Given the home page is open
+    And the workspace has rendered
+    And the chat API records the request and returns a streamed reply
+    When I open the Explanations tab
+    And I send "Explain this position"
+    Then the chat request included an engine evaluation
+    And the chat shows the coach reply "White has a slight space advantage."

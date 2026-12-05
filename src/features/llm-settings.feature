@@ -19,6 +19,14 @@ Feature: LLM settings
     When the settings are saved
     Then the stored JSON has no API key
 
+  Scenario: Persist and delete the API key
+    Given no saved API key
+    When the API key "sk-test" is saved
+    Then the loaded API key is "sk-test"
+    And the key store is not empty
+    When the stored API key is cleared
+    Then the key store is empty
+
   Scenario: Offer provider defaults
     Given the provider "deepseek"
     Then the default model is "deepseek-v4-flash"

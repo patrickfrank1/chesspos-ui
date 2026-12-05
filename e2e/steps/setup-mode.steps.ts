@@ -4,9 +4,11 @@ import { squarePoint } from '../support/chessboard';
 
 const { Given, When, Then } = createBdd();
 
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
 async function openSetup(page: Page, empty: boolean) {
 	await page.setViewportSize({ width: 1280, height: 1100 });
-	await page.goto('/');
+	await page.goto(`/?fen=${encodeURIComponent(START_FEN)}`);
 	await expect(page.locator('.cm-chessboard')).toBeVisible({ timeout: 30000 });
 
 	await page.getByTestId('mode-setup').click();

@@ -3,10 +3,13 @@ import { createBdd } from 'playwright-bdd';
 
 const { Given, When, Then } = createBdd();
 
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const START_URL = `/?fen=${encodeURIComponent(START_FEN)}`;
+
 const boardWidthBefore = new WeakMap<Page, number>();
 
 Given('the home page is open', async ({ page }) => {
-	await page.goto('/');
+	await page.goto(START_URL);
 });
 
 When('the layout has rendered', async ({ page }) => {

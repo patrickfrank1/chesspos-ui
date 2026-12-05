@@ -29,8 +29,23 @@ const PROVIDER_IDS: Record<string, string> = {
 	'Custom (OpenAI-compatible)': 'custom'
 };
 
+let lastSystem = '';
+
 Given('the chat API returns a streamed reply', async ({ page }) => {
 	await page.route('**/api/chat', async (route) => {
+		await route.fulfill({
+			status: 200,
+			contentType: 'text/event-stream',
+			body: SSE_REPLY
+		});
+	});
+});
+
+Given('the chat API records the request and returns a streamed reply', async ({ page }) => {
+	lastSystem = '';
+	await page.route('**/api/chat', async (route) => {
+		const body = route.request().postDataJSON() as { system?: string };
+		lastSystem = body.system ?? '';
 		await route.fulfill({
 			status: 200,
 			contentType: 'text/event-stream',
@@ -57,6 +72,14 @@ When('I reset the explanation chat', async ({ page }) => {
 
 When('I open the LLM settings', async ({ page }) => {
 	await page.getByTestId('llm-settings').click();
+});
+
+When('I reopen the LLM settings', async ({ page }) => {
+	await page.getByTestId('llm-settings').click();
+});
+
+When('I delete the stored API key', async ({ page }) => {
+	await page.getByTestId('llm-delete-key').click();
 });
 
 When('I choose the {string} provider', async ({ page }, label: string) => {
@@ -120,4 +143,19 @@ Then('the LLM status shows {string}', async ({ page }, text: string) => {
 Then('localStorage does not contain {string}', async ({ page }, text: string) => {
 	const stored = await page.evaluate(() => JSON.stringify(localStorage));
 	expect(stored).not.toContain(text);
+});
+
+Then('localStorage contains {string}', async ({ page }, text: string) => {
+	const stored = await page.evaluate(() => JSON.stringify(localStorage));
+	expect(stored).toContain(text);
+});
+
+Then('the API key storage notice is visible', async ({ page }) => {
+	await expect(page.getByTestId('llm-api-key-info')).toContainText('stored locally');
+});
+
+Then('the chat request included an engine evaluation', async () => {
+	await expect.poll(() => lastSystem, { timeout: 30000 }).toContain('Engine evaluation:');
+	expect(lastSystem).toContain('Line 1');
+	expect(lastSystem).not.toContain('No engine analysis was available');
 });

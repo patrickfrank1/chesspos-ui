@@ -28,6 +28,7 @@
 		apiKey: string;
 		onchange: (settings: LlmSettings, apiKey: string) => void;
 		onreset: () => void;
+		ondeletekey: () => void;
 		onanalysisrequested?: () => void;
 	}
 
@@ -43,17 +44,19 @@
 		apiKey,
 		onchange,
 		onreset,
+		ondeletekey,
 		onanalysisrequested
 	}: Props = $props();
 
 	let input = $state('');
 	let messagesEnd: HTMLDivElement | null = $state(null);
 	let lastEngineRequest = $state('');
+	let preparing = $state(false);
 
 	let provider = $derived(findLlmProvider(settings.provider));
 	let busy = $derived(chat.status === 'submitted' || chat.status === 'streaming');
 
-	let engineContext = $derived.by<EngineContext | null>(() => {
+	function engineSnapshot(): EngineContext | null {
 		if (!client || client.fen !== fen || client.lines.length === 0) return null;
 		return {
 			name: client.name || client.engine.name,
@@ -66,7 +69,9 @@
 			lines: client.lines,
 			raw: client.raw
 		};
-	});
+	}
+
+	let engineContext = $derived(engineSnapshot());
 
 	let motifState = $derived.by<{ record: MotifRecord | null; error?: string }>(() => {
 		try {
@@ -79,16 +84,6 @@
 		}
 	});
 
-	let context = $derived(
-		buildPositionContext({
-			fen,
-			rootFen,
-			moves,
-			engine: engineContext,
-			motifs: motifState.record,
-			motifError: motifState.error
-		})
-	);
 	let highlights = $derived(formatMotifHighlights(motifState.record));
 	let topLine = $derived(engineContext?.lines[0] ?? null);
 	let engineSummary = $derived.by(() => {
@@ -98,6 +93,7 @@
 		return `${score} · depth ${topLine.depth} · ${topLine.pv.slice(0, 6).join(' ')}`;
 	});
 	let engineStatusText = $derived.by(() => {
+		if (preparing) return 'preparing';
 		if (!client) return 'starting';
 		if (client.status === 'error') return 'unavailable';
 		if (client.status === 'loading') return 'loading';
@@ -113,12 +109,59 @@
 		'What is the best plan for the side to move?'
 	];
 
+	function engineRequestKey(): string {
+		if (!client) return '';
+		return `${client.engine.id}|${client.network}|${fen}|${settings.engine.depth}|${settings.engine.multipv}|${settings.engine.hash}|${settings.engine.threads}`;
+	}
+
+	function delay(ms: number): Promise<void> {
+		return new Promise((resolve) => setTimeout(resolve, ms));
+	}
+
+	function engineErrored(current: EngineClient): boolean {
+		return current.status === 'error';
+	}
+
+	/** Start an analysis if needed and wait for at least one usable line. */
+	async function ensureAnalysis(): Promise<void> {
+		const current = client;
+		if (!current) return;
+		if (current.fen === fen && current.lines.length > 0) return;
+
+		const readyDeadline = Date.now() + 15_000;
+		while (current.status === 'loading' && Date.now() < readyDeadline) {
+			await delay(100);
+		}
+		if (current.status !== 'ready') return;
+
+		if (current.fen !== fen || current.lines.length === 0) {
+			lastEngineRequest = engineRequestKey();
+			onanalysisrequested?.();
+			current.analyse(fen, {
+				depth: settings.engine.depth,
+				multipv: settings.engine.multipv,
+				hash: settings.engine.hash,
+				threads: settings.engine.threads
+			});
+		}
+
+		const deadline = Date.now() + 20_000;
+		let sawSearch = current.search === 'searching';
+		while (Date.now() < deadline) {
+			if (current.fen === fen && current.lines.length > 0) return;
+			if (current.search === 'searching') sawSearch = true;
+			if (engineErrored(current)) return;
+			if (sawSearch && current.search !== 'searching') return;
+			await delay(100);
+		}
+	}
+
 	$effect(() => {
 		if (!active || !client || client.status !== 'ready') return;
 		if (client.fen === fen && client.lines.length > 0) return;
 		if (client.search === 'searching') return;
 
-		const requestKey = `${client.engine.id}|${client.network}|${fen}|${settings.engine.depth}|${settings.engine.multipv}|${settings.engine.hash}|${settings.engine.threads}`;
+		const requestKey = engineRequestKey();
 		if (lastEngineRequest === requestKey) return;
 		lastEngineRequest = requestKey;
 
@@ -139,6 +182,14 @@
 	});
 
 	function requestBody() {
+		const snapshot = buildPositionContext({
+			fen,
+			rootFen,
+			moves,
+			engine: engineSnapshot(),
+			motifs: motifState.record,
+			motifError: motifState.error
+		});
 		return {
 			config: {
 				provider: settings.provider,
@@ -146,19 +197,23 @@
 				baseUrl: settings.baseUrl || undefined
 			},
 			apiKey: apiKey || undefined,
-			system: `${settings.systemPrompt}\n\n${formatPositionContext(context)}`
+			system: `${settings.systemPrompt}\n\n${formatPositionContext(snapshot)}`
 		};
 	}
 
 	async function send(text = input.trim()) {
 		const message = text.trim();
-		if (!message || busy) return;
+		if (!message || busy || preparing) return;
 
 		input = '';
+		preparing = true;
 		try {
+			await ensureAnalysis();
 			await chat.sendMessage({ text: message }, { body: requestBody() });
 		} catch {
 			// The Chat instance exposes the error through `chat.error`.
+		} finally {
+			preparing = false;
 		}
 	}
 
@@ -210,6 +265,7 @@
 					client.engine.kind === 'stockfish'}
 				threadsMax={client?.maxThreads ?? 1}
 				{onchange}
+				{ondeletekey}
 			/>
 			<Button
 				variant="outline"
@@ -301,9 +357,19 @@
 			placeholder="Ask about the position…"
 			bind:value={input}
 			onkeydown={keydown}
-			disabled={busy}
+			disabled={busy || preparing}
 		/>
-		{#if busy}
+		{#if preparing}
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				disabled
+				data-testid="explanation-preparing"
+			>
+				Preparing…
+			</Button>
+		{:else if busy}
 			<Button
 				type="button"
 				variant="outline"

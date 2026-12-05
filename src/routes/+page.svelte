@@ -14,6 +14,7 @@
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import { GameTree } from '#lib/chess/game-tree.svelte.js';
+	import { loadDefaultGame } from '#lib/chess/default-game.js';
 	import { validateFenPosition } from '#lib/chess/fen.js';
 	import type { PgnGame } from '#lib/chess/pgn.js';
 	import { SetupPosition, START_FEN, type CastlingSelection } from '#lib/chess/setup.js';
@@ -38,7 +39,10 @@
 	} from '#lib/engine/settings.js';
 	import {
 		DEFAULT_LLM_SETTINGS,
+		clearLlmApiKey,
+		loadLlmApiKey,
 		loadLlmSettings,
+		saveLlmApiKey,
 		saveLlmSettings,
 		type LlmSettings
 	} from '#lib/llm/settings.js';
@@ -46,10 +50,14 @@
 	import { onMount } from 'svelte';
 
 	const requestedFen = page.url.searchParams.get('fen');
+	const hasRequestedFen = requestedFen !== null;
 	const startFen =
 		requestedFen && validateFenPosition(requestedFen).valid ? requestedFen : START_FEN;
 
 	const tree = new GameTree(startFen);
+	if (!hasRequestedFen) {
+		loadDefaultGame(tree);
+	}
 	const explanationChat = new ExplanationChat();
 
 	let mode = $state<'play' | 'setup'>('play');
@@ -71,6 +79,7 @@
 		settings = loadSettings();
 		settingsReady = true;
 		llmSettings = loadLlmSettings();
+		llmApiKey = loadLlmApiKey();
 		llmSettingsReady = true;
 
 		return () => engine?.dispose();
@@ -85,6 +94,16 @@
 		if (!llmSettingsReady) return;
 		saveLlmSettings(llmSettings);
 	});
+
+	$effect(() => {
+		if (!llmSettingsReady) return;
+		saveLlmApiKey(llmApiKey);
+	});
+
+	function deleteLlmApiKey() {
+		llmApiKey = '';
+		clearLlmApiKey();
+	}
 
 	// A different engine means a different worker, so the client is rebuilt.
 	// The guard matters because replacing the settings object re-runs this
@@ -147,6 +166,13 @@
 	$effect(() => {
 		const client = engine;
 		if (!client || client.status !== 'ready') return;
+
+		// While the Explanations tab is open, the explanation panel drives the
+		// shared engine so it can start or reuse an analysis for the agent.
+		if (mode === 'play' && rightTab === 'explanations') {
+			wasAnalysing = false;
+			return;
+		}
 
 		const active = mode === 'play' && rightTab === 'analysis';
 
@@ -497,6 +523,7 @@
 								llmApiKey = key;
 							}}
 							onreset={() => explanationChat.reset()}
+							ondeletekey={deleteLlmApiKey}
 							onanalysisrequested={noteLlmAnalysis}
 						/>
 					</Tabs.Content>

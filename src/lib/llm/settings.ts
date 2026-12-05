@@ -17,6 +17,7 @@ export interface LlmSettings {
 }
 
 export const LLM_SETTINGS_KEY = 'chesspos.llm.settings';
+export const LLM_API_KEY_STORAGE_KEY = 'chesspos.llm.apiKey';
 
 export const DEFAULT_SYSTEM_PROMPT = `You are a chess coach explaining the current position in clear, natural language.
 
@@ -83,7 +84,7 @@ export function normalizeLlmSettings(value: unknown): LlmSettings {
 	};
 }
 
-function defaultStorage(): (Reader & Writer) | undefined {
+function defaultStorage(): Storage | undefined {
 	return typeof localStorage === 'undefined' ? undefined : localStorage;
 }
 
@@ -103,4 +104,28 @@ export function saveLlmSettings(
 	storage: Writer | undefined = defaultStorage()
 ): void {
 	storage?.setItem(LLM_SETTINGS_KEY, JSON.stringify(settings));
+}
+
+type ApiKeyStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+export function loadLlmApiKey(
+	storage: Pick<Storage, 'getItem'> | undefined = defaultStorage()
+): string {
+	return storage?.getItem(LLM_API_KEY_STORAGE_KEY)?.trim() ?? '';
+}
+
+export function saveLlmApiKey(
+	key: string,
+	storage: ApiKeyStorage | undefined = defaultStorage()
+): void {
+	if (typeof storage === 'undefined') return;
+	const trimmed = key.trim();
+	if (trimmed) storage.setItem(LLM_API_KEY_STORAGE_KEY, trimmed);
+	else storage.removeItem(LLM_API_KEY_STORAGE_KEY);
+}
+
+export function clearLlmApiKey(
+	storage: Pick<Storage, 'removeItem'> | undefined = defaultStorage()
+): void {
+	storage?.removeItem(LLM_API_KEY_STORAGE_KEY);
 }
