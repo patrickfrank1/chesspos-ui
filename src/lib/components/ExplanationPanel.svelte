@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { generateId, getToolName, isToolUIPart } from 'ai';
+	import { untrack } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import ChessBoard from '#lib/components/ChessBoard.svelte';
@@ -107,12 +108,14 @@
 		const current = client;
 		if (!current || current.fen !== fen) return;
 		if (current.search === 'searching' || current.lines.length === 0) return;
-		analysisCache.set(fen, analysisRequest(), {
+		const request = analysisRequest();
+		const snapshot: EngineContext = {
 			name: current.name || current.engine.name,
 			status: current.search === 'paused' ? 'paused' : 'idle',
 			lines: [...current.lines],
 			raw: [...current.raw]
-		});
+		};
+		untrack(() => analysisCache.set(fen, request, snapshot));
 	});
 
 	let motifState = $derived.by<{ record: MotifRecord | null; error?: string }>(() => {

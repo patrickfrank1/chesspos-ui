@@ -1,3 +1,5 @@
+import { untrack } from 'svelte';
+import { SvelteMap } from 'svelte/reactivity';
 import type { EngineId } from '../engine/engines.js';
 import type { Lc0NetworkId } from '../engine/lc0.js';
 import type { EngineContext } from './context.js';
@@ -31,7 +33,7 @@ export function analysisCacheKey(fen: string, request: AnalysisRequest): string 
  * only for finished snapshots.
  */
 export class AnalysisCache {
-	private readonly entries = new Map<string, EngineContext>();
+	private readonly entries = new SvelteMap<string, EngineContext>();
 	private readonly limit: number;
 
 	constructor(limit = 24) {
@@ -44,13 +46,16 @@ export class AnalysisCache {
 
 	set(fen: string, request: AnalysisRequest, snapshot: EngineContext): void {
 		const key = analysisCacheKey(fen, request);
-		this.entries.delete(key);
-		this.entries.set(key, snapshot);
-		while (this.entries.size > this.limit) {
-			const oldest = this.entries.keys().next().value;
-			if (oldest === undefined) break;
-			this.entries.delete(oldest);
-		}
+		// Writing from an effect must not make the effect depend on the cache.
+		untrack(() => {
+			this.entries.delete(key);
+			this.entries.set(key, snapshot);
+			while (this.entries.size > this.limit) {
+				const oldest = this.entries.keys().next().value;
+				if (oldest === undefined) break;
+				this.entries.delete(oldest);
+			}
+		});
 	}
 
 	clear(): void {
