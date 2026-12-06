@@ -47,6 +47,7 @@
 		type LlmSettings
 	} from '#lib/llm/settings.js';
 	import { ExplanationChat } from '#lib/llm/chat.svelte.js';
+	import { AnalysisCache } from '#lib/llm/analysis-cache.js';
 	import { ChessToolExecutor } from '#lib/llm/tool-executor.svelte.js';
 	import { onMount } from 'svelte';
 
@@ -59,9 +60,12 @@
 	if (!hasRequestedFen) {
 		loadDefaultGame(tree);
 	}
+	const analysisCache = new AnalysisCache();
 	const toolExecutor = new ChessToolExecutor({
 		getClient: () => engine,
-		getSettings: () => llmSettings
+		getSettings: () => llmSettings,
+		getCurrentFen: () => tree.current.fen,
+		cache: analysisCache
 	});
 	const explanationChat = new ExplanationChat(
 		(name, input) => toolExecutor.execute(name, input),
@@ -542,6 +546,7 @@
 							apiKey={llmApiKey}
 							positionHistory={explanationChat.positionHistory}
 							toolLimitReached={explanationChat.toolLimitReached}
+							{analysisCache}
 							onchange={(next: LlmSettings, key: string) => {
 								llmSettings = next;
 								llmApiKey = key;

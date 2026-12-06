@@ -2,11 +2,13 @@
 	import { generateId, getToolName, isToolUIPart } from 'ai';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
-	import BoardHtml from '#lib/components/BoardHtml.svelte';
+	import ChessBoard from '#lib/components/ChessBoard.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
 	import LlmSettingsPanel from '#lib/components/LlmSettings.svelte';
 	import type { EngineClient } from '#lib/engine/client.svelte.js';
 	import { formatScore, scoreFromWhite } from '#lib/engine/uci.js';
+	import { DEFAULT_LC0_NETWORK } from '#lib/engine/lc0.js';
+	import type { AnalysisCache, AnalysisRequest } from '#lib/llm/analysis-cache.js';
 	import {
 		buildPositionContext,
 		formatMoveHistory,
@@ -33,6 +35,7 @@
 		apiKey: string;
 		positionHistory: HistoricalPosition[];
 		toolLimitReached: boolean;
+		analysisCache: AnalysisCache;
 		onchange: (settings: LlmSettings, apiKey: string) => void;
 		onreset: () => void;
 		ondeletekey: () => void;
@@ -54,6 +57,7 @@
 		apiKey,
 		positionHistory,
 		toolLimitReached,
+		analysisCache,
 		onchange,
 		onreset,
 		ondeletekey,
@@ -71,21 +75,45 @@
 	let busy = $derived(chat.status === 'submitted' || chat.status === 'streaming');
 
 	function engineSnapshot(): EngineContext | null {
-		if (!client || client.fen !== fen || client.lines.length === 0) return null;
+		if (client && client.fen === fen && client.lines.length > 0) {
+			return {
+				name: client.name || client.engine.name,
+				status:
+					client.search === 'searching'
+						? 'searching'
+						: client.search === 'paused'
+							? 'paused'
+							: 'idle',
+				lines: client.lines,
+				raw: client.raw
+			};
+		}
+		return analysisCache.get(fen, analysisRequest());
+	}
+
+	function analysisRequest(): AnalysisRequest {
 		return {
-			name: client.name || client.engine.name,
-			status:
-				client.search === 'searching'
-					? 'searching'
-					: client.search === 'paused'
-						? 'paused'
-						: 'idle',
-			lines: client.lines,
-			raw: client.raw
+			engine: client?.engine.id ?? 'lite',
+			network: client?.network ?? DEFAULT_LC0_NETWORK,
+			...settings.engine
 		};
 	}
 
 	let engineContext = $derived(engineSnapshot());
+
+	// Keep completed analyses so a follow-up about the same position does not
+	// start the engine again.
+	$effect(() => {
+		const current = client;
+		if (!current || current.fen !== fen) return;
+		if (current.search === 'searching' || current.lines.length === 0) return;
+		analysisCache.set(fen, analysisRequest(), {
+			name: current.name || current.engine.name,
+			status: current.search === 'paused' ? 'paused' : 'idle',
+			lines: [...current.lines],
+			raw: [...current.raw]
+		});
+	});
 
 	let motifState = $derived.by<{ record: MotifRecord | null; error?: string }>(() => {
 		try {
@@ -107,10 +135,11 @@
 		return `${score} · depth ${topLine.depth} · ${topLine.pv.slice(0, 6).join(' ')}`;
 	});
 	let engineStatusText = $derived.by(() => {
-		if (!client) return 'starting';
+		if (!client) return analysisCache.get(fen, analysisRequest()) ? 'ready (cached)' : 'starting';
 		if (client.status === 'error') return 'unavailable';
 		if (client.status === 'loading') return 'loading';
 		if (client.fen !== fen || client.lines.length === 0) {
+			if (engineContext) return 'ready (cached)';
 			return client.search === 'searching' ? 'analysing' : 'pending';
 		}
 		return client.search === 'searching' ? 'analysing (partial)' : 'ready';
@@ -134,6 +163,9 @@
 		if (current.fen === fen && (current.lines.length > 0 || current.search === 'searching')) {
 			return;
 		}
+		// A completed analysis from an earlier question is still valid for this
+		// position and the same engine settings.
+		if (analysisCache.get(fen, analysisRequest())) return;
 
 		const requestKey = engineRequestKey();
 		if (lastEngineRequest === requestKey) return;
@@ -253,12 +285,39 @@
 		}
 	}
 
-	function boardOutputHtml(output: unknown): string {
-		if (typeof output === 'object' && output !== null && 'html' in output) {
-			const html = (output as { html?: unknown }).html;
-			if (typeof html === 'string') return html;
-		}
-		return '';
+	function boardOutput(output: unknown): {
+		fen: string;
+		orientation: 'white' | 'black';
+		highlights: string[];
+		arrows: { from: string; to: string }[];
+		caption?: string;
+	} | null {
+		if (typeof output !== 'object' || output === null || !('fen' in output)) return null;
+		const value = output as Record<string, unknown>;
+		if (typeof value.fen !== 'string') return null;
+		const highlights = Array.isArray(value.highlights)
+			? value.highlights.filter((square): square is string => typeof square === 'string')
+			: [];
+		const arrows = Array.isArray(value.arrows)
+			? value.arrows.flatMap((arrow) => {
+					if (typeof arrow !== 'object' || arrow === null) return [];
+					const candidate = arrow as { from?: unknown; to?: unknown };
+					return typeof candidate.from === 'string' && typeof candidate.to === 'string'
+						? [{ from: candidate.from, to: candidate.to }]
+						: [];
+				})
+			: [];
+		return {
+			fen: value.fen,
+			orientation: value.orientation === 'black' ? 'black' : 'white',
+			highlights,
+			arrows,
+			...(typeof value.caption === 'string' ? { caption: value.caption } : {})
+		};
+	}
+
+	function boardTurn(fen: string): string {
+		return fen.split(' ')[1] === 'b' ? 'Black to move' : 'White to move';
 	}
 </script>
 
@@ -354,7 +413,30 @@
 							{:else if isToolUIPart(part)}
 								{@const name = getToolName(part)}
 								{#if part.state === 'output-available' && name === 'render_board'}
-									<BoardHtml html={boardOutputHtml(part.output)} />
+									{@const board = boardOutput(part.output)}
+									{#if board}
+										<figure
+											class="my-1 max-w-[260px]"
+											data-testid="chat-board"
+											data-fen={board.fen}
+										>
+											<ChessBoard
+												fen={board.fen}
+												orientation={board.orientation}
+												interactive={false}
+												highlightSquares={board.highlights}
+												arrows={board.arrows}
+											/>
+											{#if board.caption}
+												<figcaption class="text-muted-foreground mt-1 text-xs">
+													{board.caption}
+												</figcaption>
+											{/if}
+											<figcaption class="text-muted-foreground mt-0.5 text-[0.7rem] leading-tight">
+												{boardTurn(board.fen)} · <code class="break-all">{board.fen}</code>
+											</figcaption>
+										</figure>
+									{/if}
 								{:else if part.state === 'output-available'}
 									<details class="rounded-md border p-2 text-xs">
 										<summary class="text-muted-foreground cursor-pointer">

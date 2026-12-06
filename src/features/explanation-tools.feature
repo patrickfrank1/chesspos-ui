@@ -1,16 +1,18 @@
 @e2e
 Feature: Explanation tools
 
-  Scenario: Render a mini board from a tool call
+  Scenario: Render a key position from a tool call
     Given the home page is open
     And the workspace has rendered
-    And the chat API returns a board tool call and then a markdown reply
+    And the chat API returns a motif tool call, then a board tool call, then a markdown reply
     When I open the Explanations tab
-    And I send "Show me the board"
+    And I send "Show me the key position after Qd6"
     Then the chat renders a mini board
-    And the board shows white and black pieces
-    And the chat renders markdown
-    And the follow-up chat request contains the board output
+    And the board uses the shared piece set
+    And the board highlights "d1"
+    And the board draws an arrow
+    And the chat renders markdown that references the board
+    And the follow-up chat request contains the board FEN
 
   Scenario: Query motifs with a tool
     Given the home page is open

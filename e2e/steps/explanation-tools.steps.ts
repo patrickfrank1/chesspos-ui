@@ -21,7 +21,12 @@ const BOARD_TOOL_SSE = sse([
 		type: 'tool-input-available',
 		toolCallId: 'call-1',
 		toolName: 'render_board',
-		input: { fen: START_FEN }
+		input: {
+			fen: BOARD_FEN,
+			highlights: ['d1'],
+			arrows: [{ from: 'd1', to: 'd8' }],
+			caption: 'Queen ready to invade'
+		}
 	},
 	{ type: 'finish', finishReason: 'tool-calls' }
 ]);
@@ -33,7 +38,7 @@ const MOTIF_TOOL_SSE = sse([
 		type: 'tool-input-available',
 		toolCallId: 'call-2',
 		toolName: 'get_motifs',
-		input: { fen: START_FEN }
+		input: { fen: BOARD_FEN }
 	},
 	{ type: 'finish', finishReason: 'tool-calls' }
 ]);
@@ -68,7 +73,8 @@ const BOARD_REPLY_SSE = sse([
 	{
 		type: 'text-delta',
 		id: 'text-1',
-		delta: 'Here is the board. **Key idea:** the queen controls the centre.'
+		delta:
+			'The board below, after ...Qd6, shows the queen ready to invade. **Key idea:** the queen controls the centre.'
 	},
 	{ type: 'text-end', id: 'text-1' },
 	{ type: 'finish' }
@@ -101,27 +107,38 @@ const RUNNING_ANALYSIS_REPLY_SSE = sse([
 let requestCount = 0;
 let followUpBody = '';
 
-Given('the chat API returns a board tool call and then a markdown reply', async ({ page }) => {
-	requestCount = 0;
-	followUpBody = '';
-	await page.route('**/api/chat', async (route) => {
-		requestCount += 1;
-		if (requestCount === 1) {
+Given(
+	'the chat API returns a motif tool call, then a board tool call, then a markdown reply',
+	async ({ page }) => {
+		requestCount = 0;
+		followUpBody = '';
+		await page.route('**/api/chat', async (route) => {
+			requestCount += 1;
+			if (requestCount === 1) {
+				await route.fulfill({
+					status: 200,
+					contentType: 'text/event-stream',
+					body: MOTIF_TOOL_SSE
+				});
+				return;
+			}
+			if (requestCount === 2) {
+				await route.fulfill({
+					status: 200,
+					contentType: 'text/event-stream',
+					body: BOARD_TOOL_SSE
+				});
+				return;
+			}
+			followUpBody = JSON.stringify(route.request().postDataJSON());
 			await route.fulfill({
 				status: 200,
 				contentType: 'text/event-stream',
-				body: BOARD_TOOL_SSE
+				body: BOARD_REPLY_SSE
 			});
-			return;
-		}
-		followUpBody = JSON.stringify(route.request().postDataJSON());
-		await route.fulfill({
-			status: 200,
-			contentType: 'text/event-stream',
-			body: BOARD_REPLY_SSE
 		});
-	});
-});
+	}
+);
 
 Given('the chat API returns a motif tool call and then a reply', async ({ page }) => {
 	requestCount = 0;
@@ -217,23 +234,32 @@ Given('the chat API always returns a tool call', async ({ page }) => {
 });
 
 Then('the chat renders a mini board', async ({ page }) => {
-	await expect(page.getByTestId('mini-board')).toBeVisible({ timeout: 30000 });
+	await expect(page.getByTestId('chat-board')).toBeVisible({ timeout: 30000 });
 });
 
-Then('the board shows white and black pieces', async ({ page }) => {
-	const board = page.getByTestId('mini-board');
-	await expect(board).toContainText('♙');
-	await expect(board).toContainText('♟');
-	await expect(board).toContainText('♕');
-	await expect(board).toContainText('♛');
+Then('the board uses the shared piece set', async ({ page }) => {
+	const board = page.getByTestId('chat-board');
+	await expect(board.locator('[data-piece="wq"]').first()).toBeVisible();
+	await expect(board.locator('[data-piece="bk"]').first()).toBeVisible();
 });
 
-Then('the chat renders markdown', async ({ page }) => {
+Then('the board highlights {string}', async ({ page }, square: string) => {
+	const board = page.getByTestId('chat-board');
+	await expect(board.locator(`g[data-square="${square}"] .marker-square`)).toBeVisible();
+});
+
+Then('the board draws an arrow', async ({ page }) => {
+	await expect(page.getByTestId('chat-board').getByTestId('board-arrows')).toBeVisible();
+});
+
+Then('the chat renders markdown that references the board', async ({ page }) => {
+	await expect(page.getByText(/board below/i).first()).toBeVisible({ timeout: 30000 });
 	await expect(page.locator('strong').first()).toContainText('Key idea', { timeout: 30000 });
 });
 
-Then('the follow-up chat request contains the board output', () => {
-	expect(followUpBody).toContain('mini-board');
+Then('the follow-up chat request contains the board FEN', () => {
+	expect(followUpBody).toContain(BOARD_FEN);
+	expect(followUpBody).toContain('"rendered":true');
 });
 
 Then('the chat shows the tool result {string}', async ({ page }, text: string) => {

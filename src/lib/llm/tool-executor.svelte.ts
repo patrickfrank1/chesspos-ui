@@ -4,7 +4,7 @@ import { EngineClient } from '#lib/engine/client.svelte.js';
 import { findEngine, type EngineId } from '#lib/engine/engines.js';
 import { DEFAULT_LC0_NETWORK, isLc0NetworkId, type Lc0NetworkId } from '#lib/engine/lc0.js';
 import { extractMotifRecord } from '#lib/motifs/index.js';
-import { boardHtml, type BoardHtmlOptions } from './board-html.js';
+import { AnalysisCache, type AnalysisRequest } from './analysis-cache.js';
 import { analysePositionSchema, getMotifsSchema, renderBoardSchema } from './chess-tools.js';
 import { formatEngineSummary, formatMotifSummary, type EngineContext } from './context.js';
 import type { LlmSettings } from './settings.js';
@@ -146,6 +146,8 @@ export interface ChessToolExecutorOptions {
 	getClient: () => EngineClient | null;
 	getSettings: () => LlmSettings;
 	getKnownFens?: () => string[];
+	getCurrentFen?: () => string;
+	cache?: AnalysisCache;
 }
 
 /**
@@ -155,9 +157,11 @@ export interface ChessToolExecutorOptions {
  */
 export class ChessToolExecutor {
 	private readonly pool = new ToolEnginePool();
+	private readonly cache: AnalysisCache;
 	private readonly getClient: () => EngineClient | null;
 	private readonly getSettings: () => LlmSettings;
 	private getKnownFens: () => string[];
+	private readonly getCurrentFen: () => string;
 	private readonly knownFens = new SvelteSet<string>();
 	private sharedGeneration = 0;
 
@@ -165,6 +169,8 @@ export class ChessToolExecutor {
 		this.getClient = options.getClient;
 		this.getSettings = options.getSettings;
 		this.getKnownFens = options.getKnownFens ?? (() => []);
+		this.getCurrentFen = options.getCurrentFen ?? (() => '');
+		this.cache = options.cache ?? new AnalysisCache();
 	}
 
 	setKnownFensProvider(provider: () => string[]): void {
@@ -229,49 +235,85 @@ export class ChessToolExecutor {
 		// already kicked off. If it is still running, wait for the async result
 		// instead of starting a second engine worker.
 		if (current && wantsDefaults && current.fen === args.fen) {
-			if (current.search !== 'searching' && current.lines.length === 0) {
+			const request = this.requestFor(args, current);
+			if (current.search === 'searching') {
+				const generation = this.sharedGeneration;
+				await waitFor(
+					() => current.search !== 'searching' && current.lines.length > 0,
+					20_000,
+					'The running analysis did not finish in time.',
+					() => generation !== this.sharedGeneration
+				);
+			} else if (current.lines.length === 0) {
+				const cached = this.cache.get(args.fen, request);
+				if (cached) return this.engineSummary(cached, args.fen);
+
 				current.analyse(args.fen, {
 					depth: settings.engine.depth,
 					multipv: settings.engine.multipv,
 					hash: settings.engine.hash,
 					threads: settings.engine.threads
 				});
+				const generation = this.sharedGeneration;
+				await waitFor(
+					() => current.search !== 'searching' && current.lines.length > 0,
+					20_000,
+					'The running analysis did not finish in time.',
+					() => generation !== this.sharedGeneration
+				);
 			}
 
-			const generation = this.sharedGeneration;
-			await waitFor(
-				() => current.search !== 'searching' && current.lines.length > 0,
-				20_000,
-				'The running analysis did not finish in time.',
-				() => generation !== this.sharedGeneration
-			);
 			if (current.fen === args.fen && current.lines.length > 0) {
-				return this.engineSummary(snapshotFrom(current), args.fen);
+				const snapshot = snapshotFrom(current);
+				this.cache.set(args.fen, request, snapshot);
+				return this.engineSummary(snapshot, args.fen);
 			}
 		}
 
-		const engine = args.engine ?? 'lite';
-		const network =
-			args.network && isLc0NetworkId(args.network)
-				? args.network
-				: (current?.network ?? DEFAULT_LC0_NETWORK);
-		const snapshot = await this.pool.analyse(args.fen, {
-			engine,
-			network,
+		const request = this.requestFor(args, current);
+		const cached = this.cache.get(args.fen, request);
+		if (cached) return this.engineSummary(cached, args.fen);
+
+		const snapshot = await this.pool.analyse(args.fen, request);
+		this.cache.set(args.fen, request, snapshot);
+		return this.engineSummary(snapshot, args.fen);
+	}
+
+	private requestFor(
+		args: ReturnType<typeof analysePositionSchema.parse>,
+		current: EngineClient | null
+	): AnalysisRequest {
+		const settings = this.getSettings();
+		return {
+			engine: args.engine ?? current?.engine.id ?? 'lite',
+			network:
+				args.network && isLc0NetworkId(args.network)
+					? args.network
+					: (current?.network ?? DEFAULT_LC0_NETWORK),
 			depth: Math.min(args.depth ?? settings.engine.depth, 24),
 			multipv: args.multipv ?? settings.engine.multipv,
 			hash: args.hash ?? settings.engine.hash,
 			threads: args.threads ?? settings.engine.threads
-		});
-
-		return this.engineSummary(snapshot, args.fen);
+		};
 	}
 
 	private renderBoard(args: ReturnType<typeof renderBoardSchema.parse>): {
-		html: string;
+		rendered: true;
 		fen: string;
+		orientation: 'white' | 'black';
+		highlights: string[];
+		arrows: { from: string; to: string }[];
+		caption?: string;
+		note: string;
 	} {
 		assertFen(args.fen);
+		const currentFen = this.getCurrentFen();
+		if (currentFen && args.fen === currentFen) {
+			throw new Error(
+				'The current position is already visible on the main board. Do not render it again; explain the squares and plans in prose, or render a key downstream position instead.'
+			);
+		}
+
 		this.refreshKnownFens();
 		if (!this.knownFens.has(args.fen)) {
 			throw new Error(
@@ -279,12 +321,15 @@ export class ChessToolExecutor {
 			);
 		}
 
-		const options: BoardHtmlOptions = {
-			orientation: args.orientation,
-			highlights: args.highlights,
-			size: args.size
+		return {
+			rendered: true,
+			fen: args.fen,
+			orientation: args.orientation ?? (args.fen.split(' ')[1] === 'b' ? 'black' : 'white'),
+			highlights: args.highlights ?? [],
+			arrows: args.arrows ?? [],
+			...(args.caption ? { caption: args.caption } : {}),
+			note: 'The board is displayed in the chat. Refer to it explicitly in your answer.'
 		};
-		return { html: boardHtml(args.fen, options), fen: args.fen };
 	}
 
 	stop(): void {

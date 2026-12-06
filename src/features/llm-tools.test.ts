@@ -1,23 +1,46 @@
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
 import { expect } from 'vitest';
 import type { EngineClient } from '../lib/engine/client.svelte.js';
+import { DEFAULT_LC0_NETWORK } from '../lib/engine/lc0.js';
+import { AnalysisCache } from '../lib/llm/analysis-cache.js';
+import type { EngineContext } from '../lib/llm/context.js';
 import { DEFAULT_LLM_SETTINGS } from '../lib/llm/settings.js';
 import { ChessToolExecutor } from '../lib/llm/tool-executor.svelte.js';
 
 const feature = await loadFeature('./llm-tools.feature');
 
-const FEN = '4k3/8/8/8/8/8/8/3QK3 w - - 0 1';
+const BOARD_FEN = '4k3/8/8/8/8/8/8/3QK3 w - - 0 1';
+const CURRENT_FEN = '7k/8/8/8/8/8/8/7K w - - 0 1';
+
+function snapshot(): EngineContext {
+	return {
+		name: 'Stockfish 19',
+		status: 'idle',
+		lines: [
+			{
+				multipv: 1,
+				depth: 20,
+				score: { kind: 'cp', value: 34 },
+				pv: ['e2e4', 'e7e5'],
+				seldepth: 24
+			}
+		],
+		raw: ['< info depth 20 score cp 34 pv e2e4 e7e5', '< bestmove e2e4']
+	};
+}
 
 describeFeature(feature, ({ Scenario }) => {
 	let executor: ChessToolExecutor;
 	let result: unknown;
 	let error: unknown;
 
-	const makeExecutor = (client: EngineClient | null = null) =>
+	const makeExecutor = (client: EngineClient | null = null, cache?: AnalysisCache) =>
 		new ChessToolExecutor({
 			getClient: () => client,
 			getSettings: () => DEFAULT_LLM_SETTINGS,
-			getKnownFens: () => [FEN]
+			getKnownFens: () => [CURRENT_FEN, BOARD_FEN],
+			getCurrentFen: () => CURRENT_FEN,
+			cache
 		});
 
 	Scenario('Summarise motifs for a FEN', ({ Given, When, Then, And }) => {
@@ -39,39 +62,66 @@ describeFeature(feature, ({ Scenario }) => {
 		});
 	});
 
-	Scenario('Render a board from a FEN', ({ Given, When, Then, And }) => {
+	Scenario('Render a key board from a FEN', ({ Given, When, Then, And }) => {
 		Given('a chess tool executor', () => {
 			executor = makeExecutor();
 		});
 
 		When('the board tool is called for {string}', async (_ctx, fen: string) => {
-			result = await executor.execute('render_board', { fen });
+			result = await executor.execute('render_board', {
+				fen,
+				highlights: ['d1'],
+				arrows: [{ from: 'd1', to: 'd8' }]
+			});
 		});
 
-		Then('the tool result contains a board', () => {
+		Then('the tool result describes a rendered board', () => {
 			expect(result).toBeTypeOf('object');
-			expect((result as { html?: string }).html).toContain('mini-board');
+			expect((result as { rendered?: boolean }).rendered).toBe(true);
 		});
 
-		And('the board contains the square {string}', (_ctx, square: string) => {
-			expect((result as { html?: string }).html).toContain(`data-square="${square}"`);
+		And('the board keeps the FEN {string}', (_ctx, fen: string) => {
+			expect((result as { fen?: string }).fen).toBe(fen);
+		});
+
+		And('the board highlights {string}', (_ctx, square: string) => {
+			expect((result as { highlights?: string[] }).highlights).toContain(square);
+		});
+
+		And('the board has an arrow from {string} to {string}', (_ctx, from: string, to: string) => {
+			expect((result as { arrows?: { from: string; to: string }[] }).arrows).toContainEqual({
+				from,
+				to
+			});
+		});
+	});
+
+	Scenario('Reject the current position', ({ Given, When, Then }) => {
+		Given('a chess tool executor', () => {
+			executor = makeExecutor();
+			error = undefined;
+		});
+
+		When('the board tool is called for the current position', async () => {
+			try {
+				result = await executor.execute('render_board', { fen: CURRENT_FEN });
+			} catch (caught) {
+				error = caught;
+			}
+		});
+
+		Then('the board is rejected as already visible', () => {
+			expect(error).toBeInstanceOf(Error);
+			expect((error as Error).message).toContain('already');
 		});
 	});
 
 	Scenario('Reuse the current engine analysis', ({ Given, When, Then, And }) => {
 		Given('a chess tool executor with a current analysis', () => {
 			const client = {
-				fen: FEN,
-				lines: [
-					{
-						multipv: 1,
-						depth: 20,
-						score: { kind: 'cp', value: 34 },
-						pv: ['e2e4', 'e7e5'],
-						seldepth: 24
-					}
-				],
-				raw: ['< info depth 20 score cp 34 pv e2e4 e7e5', '< bestmove e2e4'],
+				fen: BOARD_FEN,
+				lines: snapshot().lines,
+				raw: snapshot().raw,
 				name: 'Stockfish 19',
 				engine: { name: 'Stockfish 19' },
 				search: 'idle'
@@ -80,7 +130,35 @@ describeFeature(feature, ({ Scenario }) => {
 		});
 
 		When('the analysis tool is called for the current FEN', async () => {
-			result = await executor.execute('analyse_position', { fen: FEN });
+			result = await executor.execute('analyse_position', { fen: BOARD_FEN });
+		});
+
+		Then('the tool result contains {string}', (_ctx, text: string) => {
+			expect(result as string).toContain(text);
+		});
+
+		And('the analysis summary includes {string}', (_ctx, text: string) => {
+			expect(result as string).toContain(text);
+		});
+	});
+
+	Scenario('Reuse a cached analysis for a follow-up', ({ Given, When, Then, And }) => {
+		Given('a chess tool executor with a cached analysis', () => {
+			const cache = new AnalysisCache();
+			cache.set(
+				BOARD_FEN,
+				{
+					engine: 'lite',
+					network: DEFAULT_LC0_NETWORK,
+					...DEFAULT_LLM_SETTINGS.engine
+				},
+				snapshot()
+			);
+			executor = makeExecutor(null, cache);
+		});
+
+		When('the analysis tool is called for the cached FEN', async () => {
+			result = await executor.execute('analyse_position', { fen: BOARD_FEN });
 		});
 
 		Then('the tool result contains {string}', (_ctx, text: string) => {

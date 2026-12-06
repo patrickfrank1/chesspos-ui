@@ -35,18 +35,32 @@ export const renderBoardSchema = z.object({
 	fen: z
 		.string()
 		.describe(
-			'The FEN to display. It must already appear in the context or a previous tool result.'
+			'The FEN to display. It must be a key downstream or historical position that already appears in the context or a previous tool result. Never pass the current position.'
 		),
 	orientation: z
 		.enum(['white', 'black'])
 		.optional()
-		.describe('Board orientation. Defaults to white.'),
+		.describe('Board orientation. Defaults to the side to move.'),
 	highlights: z
 		.array(z.string())
 		.max(8)
 		.optional()
 		.describe('Squares to highlight, for example ["e7", "d6"].'),
-	size: z.number().int().min(160).max(480).optional().describe('Board size in pixels.')
+	arrows: z
+		.array(
+			z.object({
+				from: z.string().describe('Origin square, for example "d1".'),
+				to: z.string().describe('Target square, for example "d8".')
+			})
+		)
+		.max(6)
+		.optional()
+		.describe('Plans or piece routes to draw as arrows, for example [{ from: "d1", to: "d8" }].'),
+	caption: z
+		.string()
+		.max(120)
+		.optional()
+		.describe('Short caption naming the position or idea shown on the board.')
 });
 
 export const analysePositionTool = tool({
@@ -63,7 +77,7 @@ export const getMotifsTool = tool({
 
 export const renderBoardTool = tool({
 	description:
-		'Render a small chess board as HTML for inline display in the chat. Only use a FEN that already appears in the context or in a previous tool result; never invent a FEN. Call get_motifs or analyse_position first for a new position. Optional highlighted squares such as the last move are supported.',
+		'Display a key position inline in the chat using the same board and pieces as the main board. Do NOT render the current position: the main board already shows it, so discuss the current position in prose with square names. Use this for a key downstream or historical position that is already in the context or a previous tool result. Add squares and arrows to show plans. Refer to each rendered board explicitly in your answer, for example "the board below, after ...Qd6, shows ...".',
 	inputSchema: renderBoardSchema
 });
 

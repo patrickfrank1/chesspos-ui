@@ -31,6 +31,8 @@
 		onSetupMove?: (move: BoardMove) => void;
 		onSetupRemove?: (square: string) => void;
 		lastMove?: BoardMove | null;
+		highlightSquares?: string[];
+		arrows?: { from: string; to: string }[];
 	}
 
 	let {
@@ -44,13 +46,54 @@
 		onMove,
 		onSetupMove,
 		onSetupRemove,
-		lastMove = null
+		lastMove = null,
+		highlightSquares = [],
+		arrows = []
 	}: Props = $props();
 
 	let container: HTMLDivElement | undefined = $state();
 	let board: Chessboard | undefined;
 	let lastFen = '';
 	let lastOrientation = '';
+
+	const FILES = 'abcdefgh';
+	const arrowMarkerId = `board-arrow-${Math.random().toString(36).slice(2, 10)}`;
+
+	function squarePoint(square: string, side: 'white' | 'black'): { x: number; y: number } | null {
+		if (!/^[a-h][1-8]$/.test(square)) return null;
+		const file = FILES.indexOf(square[0]);
+		const rank = Number(square[1]);
+		return side === 'white'
+			? { x: file + 0.5, y: 8.5 - rank }
+			: { x: 7 - file + 0.5, y: rank - 0.5 };
+	}
+
+	function arrowLine(
+		from: string,
+		to: string,
+		side: 'white' | 'black'
+	): { x1: number; y1: number; x2: number; y2: number } | null {
+		const start = squarePoint(from, side);
+		const end = squarePoint(to, side);
+		if (!start || !end) return null;
+		const dx = end.x - start.x;
+		const dy = end.y - start.y;
+		const length = Math.hypot(dx, dy);
+		if (length === 0) return null;
+		const trim = 0.3;
+		return {
+			x1: start.x + (dx / length) * trim,
+			y1: start.y + (dy / length) * trim,
+			x2: end.x - (dx / length) * trim,
+			y2: end.y - (dy / length) * trim
+		};
+	}
+
+	let arrowLines = $derived(
+		arrows
+			.map((arrow) => arrowLine(arrow.from, arrow.to, orientation))
+			.filter((line): line is NonNullable<typeof line> => line !== null)
+	);
 
 	function handleInput(event: MoveInputEvent) {
 		const chessboard = event.chessboard;
@@ -175,14 +218,54 @@
 
 	$effect(() => {
 		const move = lastMove;
+		const highlights = highlightSquares;
 		if (!board) return;
 
 		board.removeMarkers?.(MARKER_TYPE.square);
-		if (!move) return;
-
-		board.addMarker?.(MARKER_TYPE.square, move.from);
-		board.addMarker?.(MARKER_TYPE.square, move.to);
+		if (move) {
+			board.addMarker?.(MARKER_TYPE.square, move.from);
+			board.addMarker?.(MARKER_TYPE.square, move.to);
+		}
+		for (const square of highlights) {
+			if (/^[a-h][1-8]$/.test(square)) board.addMarker?.(MARKER_TYPE.square, square);
+		}
 	});
 </script>
 
-<div class={cn('aspect-square w-full', className)} bind:this={container}></div>
+<div class={cn('relative aspect-square w-full', className)}>
+	<div class="h-full w-full" bind:this={container}></div>
+	{#if arrowLines.length > 0}
+		<svg
+			class="pointer-events-none absolute inset-0 h-full w-full"
+			viewBox="0 0 8 8"
+			aria-hidden="true"
+			data-testid="board-arrows"
+		>
+			<defs>
+				<marker
+					id={arrowMarkerId}
+					viewBox="0 0 10 10"
+					refX="8"
+					refY="5"
+					markerWidth="3"
+					markerHeight="3"
+					orient="auto"
+				>
+					<path d="M 0 0 L 10 5 L 0 10 z" fill="#f59e0b"></path>
+				</marker>
+			</defs>
+			{#each arrowLines as line, index (index)}
+				<line
+					x1={line.x1}
+					y1={line.y1}
+					x2={line.x2}
+					y2={line.y2}
+					stroke="#f59e0b"
+					stroke-width="0.14"
+					stroke-linecap="round"
+					marker-end={`url(#${arrowMarkerId})`}
+				></line>
+			{/each}
+		</svg>
+	{/if}
+</div>
