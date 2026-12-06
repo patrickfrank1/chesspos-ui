@@ -62,12 +62,3 @@ Feature: Explanation chat
     When I reopen the LLM settings
     And I delete the stored API key
     Then localStorage does not contain "sk-test-secret"
-
-  Scenario: Start an analysis before asking the agent
-    Given the home page is open
-    And the workspace has rendered
-    And the chat API records the request and returns a streamed reply
-    When I open the Explanations tab
-    And I send "Explain this position"
-    Then the chat request included an engine evaluation
-    And the chat shows the coach reply "White has a slight space advantage."

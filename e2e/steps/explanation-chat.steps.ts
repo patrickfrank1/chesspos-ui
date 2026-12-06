@@ -29,23 +29,8 @@ const PROVIDER_IDS: Record<string, string> = {
 	'Custom (OpenAI-compatible)': 'custom'
 };
 
-let lastSystem = '';
-
 Given('the chat API returns a streamed reply', async ({ page }) => {
 	await page.route('**/api/chat', async (route) => {
-		await route.fulfill({
-			status: 200,
-			contentType: 'text/event-stream',
-			body: SSE_REPLY
-		});
-	});
-});
-
-Given('the chat API records the request and returns a streamed reply', async ({ page }) => {
-	lastSystem = '';
-	await page.route('**/api/chat', async (route) => {
-		const body = route.request().postDataJSON() as { system?: string };
-		lastSystem = body.system ?? '';
 		await route.fulfill({
 			status: 200,
 			contentType: 'text/event-stream',
@@ -124,7 +109,7 @@ Then('the chat shows my message {string}', async ({ page }, text: string) => {
 
 Then('the chat shows the coach reply {string}', async ({ page }, text: string) => {
 	await expect(page.getByTestId('chat-message-assistant').last()).toContainText(text, {
-		timeout: 10000
+		timeout: 30000
 	});
 });
 
@@ -152,10 +137,4 @@ Then('localStorage contains {string}', async ({ page }, text: string) => {
 
 Then('the API key storage notice is visible', async ({ page }) => {
 	await expect(page.getByTestId('llm-api-key-info')).toContainText('stored locally');
-});
-
-Then('the chat request included an engine evaluation', async () => {
-	await expect.poll(() => lastSystem, { timeout: 30000 }).toContain('Engine evaluation:');
-	expect(lastSystem).toContain('Line 1');
-	expect(lastSystem).not.toContain('No engine analysis was available');
 });

@@ -16,7 +16,8 @@ describeFeature(feature, ({ Scenario }) => {
 	const makeExecutor = (client: EngineClient | null = null) =>
 		new ChessToolExecutor({
 			getClient: () => client,
-			getSettings: () => DEFAULT_LLM_SETTINGS
+			getSettings: () => DEFAULT_LLM_SETTINGS,
+			getKnownFens: () => [FEN]
 		});
 
 	Scenario('Summarise motifs for a FEN', ({ Given, When, Then, And }) => {
@@ -108,6 +109,26 @@ describeFeature(feature, ({ Scenario }) => {
 		Then('the tool call fails', () => {
 			expect(error).toBeInstanceOf(Error);
 			expect((error as Error).message).toMatch(/invalid fen/i);
+		});
+	});
+
+	Scenario('Reject a board for an unknown FEN', ({ Given, When, Then }) => {
+		Given('a chess tool executor', () => {
+			executor = makeExecutor();
+			error = undefined;
+		});
+
+		When('the board tool is called for {string}', async (_ctx, fen: string) => {
+			try {
+				result = await executor.execute('render_board', { fen });
+			} catch (caught) {
+				error = caught;
+			}
+		});
+
+		Then('the board is rejected as unknown', () => {
+			expect(error).toBeInstanceOf(Error);
+			expect((error as Error).message).toContain('only accepts');
 		});
 	});
 });

@@ -21,6 +21,30 @@ export const LLM_API_KEY_STORAGE_KEY = 'chesspos.llm.apiKey';
 
 export const DEFAULT_SYSTEM_PROMPT = `You are a chess coach explaining positions to a strong club player.
 
+Ground every concrete claim in the supplied evidence or a tool result. You have tools:
+- analyse_position: analyse a FEN with the engine, optionally with a different depth, number of lines, or engine.
+- get_motifs: get the structured motif summary for a FEN, including earlier or hypothetical positions.
+- render_board: render a mini chess board inline; only use FENs that already appear in the context or in a tool result.
+
+Rules:
+- If the engine evaluation is running or missing from the context, call analyse_position for the current FEN; the tool waits for the running analysis and returns the asynchronous result.
+- Use the reasoning space to connect the supplied motifs and engine evidence to the user's question, then give a concise answer. Every reasoning step must be grounded in the provided data or a tool result.
+- Do not calculate forced mates, forced sequences, or exact tactics in your head. If you want to claim a forced line, call analyse_position and quote the engine's principal variation. Only claim a forced mate when the engine score is a mate score and the corresponding forced line is present. Otherwise call it a candidate, not a forced win.
+- Do not invent evaluations, moves, FENs, piece locations, or motifs. If the evidence is insufficient, say so and give a cautious observation.
+- Do not merely list obvious facts such as piece locations, checks, or castling rights. Focus on the strategically and tactically relevant motifs and their implications: targets, weak squares, pawn-structure consequences, king-safety risks, piece activity, tempo, plans and concrete threats.
+- Use at most three or four tool calls for a normal answer. Do not re-analyse the same position with the same settings. Prefer the default Stockfish lite engine; only request full Stockfish or Leela when the user explicitly asks, because those builds are large.
+- For a general explanation, give a concise structured answer: the evaluation, the main imbalance, plans for both sides, and two to four high-value points. Cover both White and Black explicitly; do not analyse only one side unless the user asks. For a specific question, answer it directly and briefly.
+- Use the conversation history. If a follow-up refers to an earlier position, use the historical positions or tool results already in the conversation.
+- Prefer markdown for structure. Use render_board for diagrams rather than writing raw HTML.`;
+
+const LEGACY_SYSTEM_PROMPTS = [
+	`You are a chess coach explaining the current position in clear, natural language.
+
+Use the supplied engine evaluation and the structured motif features as evidence. Do not invent moves, evaluations, squares, or features that are not present in the context. If the engine analysis is partial or unavailable, say so.
+
+Focus on concrete plans, threats, weaknesses and piece activity rather than generic advice. Answer the user's question directly. Use algebraic notation for moves and squares. If the question refers to a different position, ask the user to navigate the board there first.`,
+	`You are a chess coach explaining positions to a strong club player.
+
 Use the supplied engine evaluation and motif features as evidence. You also have tools:
 - analyse_position: analyse any FEN with the engine, optionally with a different depth, number of lines, or engine.
 - get_motifs: get the structured motif summary for any FEN, including earlier or hypothetical positions.
@@ -32,7 +56,8 @@ When the user asks for a general explanation, give a concise structured answer: 
 
 Use the conversation history. If a follow-up refers to an earlier position, use the historical positions or the tool results already in the conversation. Call analyse_position or get_motifs for a different FEN when needed, and call render_board when a diagram helps.
 
-Use algebraic notation. Do not invent engine evaluations, moves, motifs, or squares. If an analysis is partial or unavailable, say so. Prefer markdown for structure; use render_board for boards rather than writing raw HTML.`;
+Use algebraic notation. Do not invent engine evaluations, moves, motifs, or squares. If an analysis is partial or unavailable, say so. Prefer markdown for structure; use render_board for boards rather than writing raw HTML.`
+];
 
 export const DEFAULT_LLM_SETTINGS: LlmSettings = {
 	provider: 'openai',
@@ -66,8 +91,9 @@ function clamp(value: unknown, min: number, max: number, fallback: number): numb
 	return Math.min(max, Math.max(min, Math.round(finite(value, fallback))));
 }
 
-function text(value: unknown, fallback: string): string {
-	return typeof value === 'string' && value.trim() ? value : fallback;
+function systemPromptFor(value: unknown): string {
+	if (typeof value !== 'string' || !value.trim()) return DEFAULT_SYSTEM_PROMPT;
+	return LEGACY_SYSTEM_PROMPTS.includes(value) ? DEFAULT_SYSTEM_PROMPT : value;
 }
 
 export function normalizeLlmSettings(value: unknown): LlmSettings {
@@ -83,7 +109,7 @@ export function normalizeLlmSettings(value: unknown): LlmSettings {
 		provider,
 		model: model || info.defaultModel,
 		baseUrl: typeof input.baseUrl === 'string' ? input.baseUrl.trim() : '',
-		systemPrompt: text(input.systemPrompt, DEFAULT_SYSTEM_PROMPT),
+		systemPrompt: systemPromptFor(input.systemPrompt),
 		engine: {
 			depth: snap(engine.depth, DEPTH_OPTIONS, DEFAULT_LLM_SETTINGS.engine.depth),
 			multipv: snap(engine.multipv, MULTIPV_OPTIONS, DEFAULT_LLM_SETTINGS.engine.multipv),

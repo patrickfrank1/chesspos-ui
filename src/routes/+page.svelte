@@ -63,7 +63,14 @@
 		getClient: () => engine,
 		getSettings: () => llmSettings
 	});
-	const explanationChat = new ExplanationChat((name, input) => toolExecutor.execute(name, input));
+	const explanationChat = new ExplanationChat(
+		(name, input) => toolExecutor.execute(name, input),
+		() => toolExecutor.stop()
+	);
+	toolExecutor.setKnownFensProvider(() => [
+		tree.current.fen,
+		...explanationChat.positionHistory.map((entry) => entry.fen)
+	]);
 
 	let mode = $state<'play' | 'setup'>('play');
 	let tab = $state('moves');
@@ -169,6 +176,11 @@
 		applied = null;
 	}
 
+	function stopExplanation() {
+		explanationChat.stop();
+		if (engine?.search === 'searching') engine.pause();
+	}
+
 	// Analysis follows the current position and settings while the Analysis tab
 	// is open in play mode, and pauses in setup mode or on another tab.
 	$effect(() => {
@@ -179,6 +191,8 @@
 		// shared engine so it can start or reuse an analysis for the agent.
 		if (mode === 'play' && rightTab === 'explanations') {
 			wasAnalysing = false;
+			// Never leave an unlimited search competing with the chat/tool engines.
+			if (settings.infinite && client.search === 'searching') client.pause();
 			return;
 		}
 
@@ -527,6 +541,7 @@
 							settings={llmSettings}
 							apiKey={llmApiKey}
 							positionHistory={explanationChat.positionHistory}
+							toolLimitReached={explanationChat.toolLimitReached}
 							onchange={(next: LlmSettings, key: string) => {
 								llmSettings = next;
 								llmApiKey = key;
@@ -535,6 +550,8 @@
 							ondeletekey={deleteLlmApiKey}
 							onrememberposition={(positionFen: string, moveHistory: string) =>
 								explanationChat.rememberPosition(positionFen, moveHistory)}
+							onbeginturn={() => explanationChat.beginTurn()}
+							onstop={stopExplanation}
 							onanalysisrequested={noteLlmAnalysis}
 						/>
 					</Tabs.Content>

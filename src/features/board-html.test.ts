@@ -22,8 +22,12 @@ describeFeature(feature, ({ Scenario }) => {
 			expect(html.match(/data-square="/g)?.length ?? 0).toBe(count);
 		});
 
-		And('the HTML contains the queen glyph', () => {
-			expect(html).toContain('♛');
+		And('the HTML contains the white queen glyph', () => {
+			expect(html).toContain('♕');
+		});
+
+		And('the HTML contains the black king glyph', () => {
+			expect(html).toContain('♚');
 		});
 
 		And('the HTML shows {string}', (_ctx, text: string) => {
@@ -32,6 +36,24 @@ describeFeature(feature, ({ Scenario }) => {
 
 		And('the HTML contains the square {string}', (_ctx, square: string) => {
 			expect(html).toContain(`data-square="${square}"`);
+		});
+	});
+
+	Scenario('Distinguish white and black pieces', ({ Given, When, Then, And }) => {
+		Given('the FEN {string}', (_ctx, value: string) => {
+			fen = value;
+		});
+
+		When('the board HTML is rendered', () => {
+			html = boardHtml(fen);
+		});
+
+		Then('the HTML contains the white pawn glyph', () => {
+			expect(html).toContain('♙');
+		});
+
+		And('the HTML contains the black pawn glyph', () => {
+			expect(html).toContain('♟');
 		});
 	});
 

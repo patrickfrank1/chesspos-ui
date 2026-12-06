@@ -90,7 +90,8 @@ export async function POST({ request }: { request: Request }): Promise<Response>
 			model: languageModel,
 			system: body.system,
 			messages: await convertToModelMessages(body.messages),
-			tools: CHESS_TOOLS
+			tools: CHESS_TOOLS,
+			...(body.config.provider === 'deepseek' ? {} : { temperature: 0.2 })
 		});
 
 		return createUIMessageStreamResponse({
@@ -98,6 +99,7 @@ export async function POST({ request }: { request: Request }): Promise<Response>
 				stream: result.stream,
 				tools: CHESS_TOOLS,
 				originalMessages: body.messages,
+				sendReasoning: true,
 				onError: (error) =>
 					error instanceof Error ? error.message : 'The language model request failed.'
 			})

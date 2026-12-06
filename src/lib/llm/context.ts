@@ -134,20 +134,20 @@ export function formatMoveHistory(rootFen: string, moves: string[]): string {
 	return parts.join(' ');
 }
 
-function relevantRawLines(raw: string[]): string[] {
+function relevantRawLines(raw: string[], limit = 80): string[] {
 	const filtered = raw.filter((line) => /^(< info|< bestmove|> go|> position)/.test(line.trim()));
 	const selected: string[] = [];
 	let size = 0;
 	for (let index = filtered.length - 1; index >= 0; index -= 1) {
 		const line = filtered[index];
-		if (selected.length >= 80 || size + line.length > 12_000) break;
+		if (selected.length >= limit || size + line.length > 12_000) break;
 		selected.unshift(line);
 		size += line.length + 1;
 	}
 	return selected;
 }
 
-function toContextEngine(engine: EngineContext, turn: 'w' | 'b'): ContextEngine {
+function toContextEngine(engine: EngineContext, turn: 'w' | 'b', rawLimit = 80): ContextEngine {
 	const lines = engine.lines.map((line): ContextEngineLine => ({
 		multipv: line.multipv,
 		depth: line.depth,
@@ -166,12 +166,18 @@ function toContextEngine(engine: EngineContext, turn: 'w' | 'b'): ContextEngine 
 		status: engine.status,
 		depth: lines[0]?.depth ?? 0,
 		lines,
-		raw: relevantRawLines(engine.raw)
+		raw: relevantRawLines(engine.raw, rawLimit)
 	};
 }
 
-export function formatEngineSummary(engine: EngineContext | null, turn: 'w' | 'b'): string {
-	return formatContextEngineSummary(engine ? toContextEngine(engine, turn) : null);
+export function formatEngineSummary(
+	engine: EngineContext | null,
+	turn: 'w' | 'b',
+	options: { rawLimit?: number } = {}
+): string {
+	return formatContextEngineSummary(
+		engine ? toContextEngine(engine, turn, options.rawLimit) : null
+	);
 }
 
 function formatContextEngineSummary(engine: ContextEngine | null): string {
@@ -194,6 +200,8 @@ function formatContextEngineSummary(engine: ContextEngine | null): string {
 	}
 	if (engine.status === 'searching') {
 		lines.push('The engine search was still running, so the values above are partial.');
+	} else if (engine.status === 'paused') {
+		lines.push('The engine analysis was paused and may be partial.');
 	}
 	if (engine.raw.length > 0) {
 		lines.push('Raw engine output (most recent relevant lines):');
@@ -274,7 +282,12 @@ function castlingRights(record: MotifRecord | null): string {
 export function formatMotifHighlights(record: MotifRecord | null): string[] {
 	if (!record) return ['Motif features were not available for this position.'];
 
+	const profile = (side: 'w' | 'b', label: string) =>
+		`${label} profile: material ${value(record, 'MAT-01', side)}, mobility ${value(record, 'ACT-16', side)}, king attackers ${value(record, 'KIN-02', side)}, ring attacked ${value(record, 'KIN-09', side)}, isolated ${value(record, 'PAW-01', side)}, doubled ${value(record, 'PAW-03', side)}, passed ${value(record, 'PAW-07', side)}, en prise ${value(record, 'TAC-06', side)}, threats ${value(record, 'TAC-18', side)}, space ${value(record, 'SPA-04', side)}`;
+
 	return [
+		profile('w', 'White'),
+		profile('b', 'Black'),
 		`Material: White ${value(record, 'MAT-01', 'w')}, Black ${value(record, 'MAT-01', 'b')} (balance ${value(record, 'MAT-02')})`,
 		`Phase: ${phaseLabel(value(record, 'STA-04'))}; endgame type: ${endgameLabel(value(record, 'END-01'))}`,
 		`Turn: ${TURN_LABELS[value(record, 'STA-01')] ?? 'unknown'}; castling rights: ${castlingRights(record)}`,

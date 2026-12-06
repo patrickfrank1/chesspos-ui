@@ -3,6 +3,7 @@ import { expect } from 'vitest';
 import { findLlmProvider, isLlmProviderId } from '../lib/llm/providers.js';
 import {
 	DEFAULT_LLM_SETTINGS,
+	DEFAULT_SYSTEM_PROMPT,
 	LLM_API_KEY_STORAGE_KEY,
 	clearLlmApiKey,
 	loadLlmApiKey,
@@ -12,6 +13,12 @@ import {
 	saveLlmSettings,
 	type LlmSettings
 } from '../lib/llm/settings.js';
+
+const OLD_SYSTEM_PROMPT = `You are a chess coach explaining the current position in clear, natural language.
+
+Use the supplied engine evaluation and the structured motif features as evidence. Do not invent moves, evaluations, squares, or features that are not present in the context. If the engine analysis is partial or unavailable, say so.
+
+Focus on concrete plans, threats, weaknesses and piece activity rather than generic advice. Answer the user's question directly. Use algebraic notation for moves and squares. If the question refers to a different position, ask the user to navigate the board there first.`;
 
 const feature = await loadFeature('./llm-settings.feature');
 
@@ -95,6 +102,22 @@ describeFeature(feature, ({ Scenario }) => {
 
 		And('the engine depth is {int}', (_ctx, depth: number) => {
 			expect(settings.engine.depth).toBe(depth);
+		});
+	});
+
+	Scenario('Upgrade an old default prompt', ({ Given, When, Then }) => {
+		let raw: unknown;
+
+		Given('saved LLM settings with the old default prompt', () => {
+			raw = { systemPrompt: OLD_SYSTEM_PROMPT };
+		});
+
+		When('the settings are normalized', () => {
+			settings = normalizeLlmSettings(raw);
+		});
+
+		Then('the prompt is the current default', () => {
+			expect(settings.systemPrompt).toBe(DEFAULT_SYSTEM_PROMPT);
 		});
 	});
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getToolName, isToolUIPart } from 'ai';
+	import { generateId, getToolName, isToolUIPart } from 'ai';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import BoardHtml from '#lib/components/BoardHtml.svelte';
@@ -32,10 +32,13 @@
 		settings: LlmSettings;
 		apiKey: string;
 		positionHistory: HistoricalPosition[];
+		toolLimitReached: boolean;
 		onchange: (settings: LlmSettings, apiKey: string) => void;
 		onreset: () => void;
 		ondeletekey: () => void;
 		onrememberposition: (fen: string, moveHistory: string) => void;
+		onbeginturn: () => void;
+		onstop: () => void;
 		onanalysisrequested?: () => void;
 	}
 
@@ -50,17 +53,19 @@
 		settings,
 		apiKey,
 		positionHistory,
+		toolLimitReached,
 		onchange,
 		onreset,
 		ondeletekey,
 		onrememberposition,
+		onbeginturn,
+		onstop,
 		onanalysisrequested
 	}: Props = $props();
 
 	let input = $state('');
 	let messagesEnd: HTMLDivElement | null = $state(null);
 	let lastEngineRequest = $state('');
-	let preparing = $state(false);
 
 	let provider = $derived(findLlmProvider(settings.provider));
 	let busy = $derived(chat.status === 'submitted' || chat.status === 'streaming');
@@ -102,7 +107,6 @@
 		return `${score} · depth ${topLine.depth} · ${topLine.pv.slice(0, 6).join(' ')}`;
 	});
 	let engineStatusText = $derived.by(() => {
-		if (preparing) return 'preparing';
 		if (!client) return 'starting';
 		if (client.status === 'error') return 'unavailable';
 		if (client.status === 'loading') return 'loading';
@@ -123,64 +127,30 @@
 		return `${client.engine.id}|${client.network}|${fen}|${settings.engine.depth}|${settings.engine.multipv}|${settings.engine.hash}|${settings.engine.threads}`;
 	}
 
-	function delay(ms: number): Promise<void> {
-		return new Promise((resolve) => setTimeout(resolve, ms));
-	}
-
-	function engineErrored(current: EngineClient): boolean {
-		return current.status === 'error';
-	}
-
-	/** Start an analysis if needed and wait for at least one usable line. */
-	async function ensureAnalysis(): Promise<void> {
+	/** Kick off an analysis if one is not already running or available. */
+	function startAnalysis(): void {
 		const current = client;
-		if (!current) return;
-		if (current.fen === fen && current.lines.length > 0) return;
-
-		const readyDeadline = Date.now() + 15_000;
-		while (current.status === 'loading' && Date.now() < readyDeadline) {
-			await delay(100);
+		if (!current || current.status !== 'ready') return;
+		if (current.fen === fen && (current.lines.length > 0 || current.search === 'searching')) {
+			return;
 		}
-		if (current.status !== 'ready') return;
-
-		if (current.fen !== fen || current.lines.length === 0) {
-			lastEngineRequest = engineRequestKey();
-			onanalysisrequested?.();
-			current.analyse(fen, {
-				depth: settings.engine.depth,
-				multipv: settings.engine.multipv,
-				hash: settings.engine.hash,
-				threads: settings.engine.threads
-			});
-		}
-
-		const deadline = Date.now() + 20_000;
-		let sawSearch = current.search === 'searching';
-		while (Date.now() < deadline) {
-			if (current.fen === fen && current.lines.length > 0) return;
-			if (current.search === 'searching') sawSearch = true;
-			if (engineErrored(current)) return;
-			if (sawSearch && current.search !== 'searching') return;
-			await delay(100);
-		}
-	}
-
-	$effect(() => {
-		if (!active || !client || client.status !== 'ready') return;
-		if (client.fen === fen && client.lines.length > 0) return;
-		if (client.search === 'searching') return;
 
 		const requestKey = engineRequestKey();
 		if (lastEngineRequest === requestKey) return;
 		lastEngineRequest = requestKey;
 
 		onanalysisrequested?.();
-		client.analyse(fen, {
+		current.analyse(fen, {
 			depth: settings.engine.depth,
 			multipv: settings.engine.multipv,
 			hash: settings.engine.hash,
 			threads: settings.engine.threads
 		});
+	}
+
+	$effect(() => {
+		if (!active) return;
+		startAnalysis();
 	});
 
 	$effect(() => {
@@ -213,18 +183,29 @@
 
 	async function send(text = input.trim()) {
 		const message = text.trim();
-		if (!message || busy || preparing) return;
+		if (!message || busy) return;
+
+		const messageId = generateId();
+		chat.messages = [
+			...chat.messages,
+			{
+				id: messageId,
+				role: 'user',
+				parts: [{ type: 'text', text: message }]
+			}
+		];
 
 		input = '';
 		onrememberposition(fen, formatMoveHistory(rootFen, moves));
-		preparing = true;
+		onbeginturn();
+		// Start the engine immediately; the model can call analyse_position,
+		// which waits for this running analysis to finish.
+		startAnalysis();
+
 		try {
-			await ensureAnalysis();
-			await chat.sendMessage({ text: message }, { body: requestBody() });
+			await chat.sendMessage({ text: message, messageId }, { body: requestBody() });
 		} catch {
 			// The Chat instance exposes the error through `chat.error`.
-		} finally {
-			preparing = false;
 		}
 	}
 
@@ -234,7 +215,7 @@
 	}
 
 	function stop() {
-		void chat.stop();
+		onstop();
 	}
 
 	function submit(event: SubmitEvent) {
@@ -395,6 +376,12 @@
 		{/if}
 	</div>
 
+	{#if toolLimitReached}
+		<p class="text-muted-foreground shrink-0 text-xs" data-testid="tool-limit">
+			Tool limit reached for this message. Send a follow-up to continue.
+		</p>
+	{/if}
+
 	{#if chat.error}
 		<p class="text-destructive shrink-0 text-xs" data-testid="explanation-error">
 			{chat.error.message}
@@ -408,19 +395,9 @@
 			placeholder="Ask about the position…"
 			bind:value={input}
 			onkeydown={keydown}
-			disabled={busy || preparing}
+			disabled={busy}
 		/>
-		{#if preparing}
-			<Button
-				type="button"
-				variant="outline"
-				size="sm"
-				disabled
-				data-testid="explanation-preparing"
-			>
-				Preparing…
-			</Button>
-		{:else if busy}
+		{#if busy}
 			<Button
 				type="button"
 				variant="outline"

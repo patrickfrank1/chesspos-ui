@@ -52,12 +52,14 @@ export class DirectModelChatTransport implements ChatTransport<UIMessage> {
 			system: body.system,
 			messages: await convertToModelMessages(options.messages),
 			tools: CHESS_TOOLS,
+			...(body.config.provider === 'deepseek' ? {} : { temperature: 0.2 }),
 			abortSignal: options.abortSignal
 		});
 		return toUIMessageStream({
 			stream: result.stream,
 			tools: CHESS_TOOLS,
 			originalMessages: options.messages,
+			sendReasoning: true,
 			onError: (error) => (error instanceof Error ? error.message : 'The LLM request failed.')
 		});
 	}

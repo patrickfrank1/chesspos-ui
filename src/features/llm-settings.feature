@@ -14,6 +14,11 @@ Feature: LLM settings
     Then the provider is "openai"
     And the engine depth is 30
 
+  Scenario: Upgrade an old default prompt
+    Given saved LLM settings with the old default prompt
+    When the settings are normalized
+    Then the prompt is the current default
+
   Scenario: Keep the API key out of persisted settings
     Given LLM settings
     When the settings are saved

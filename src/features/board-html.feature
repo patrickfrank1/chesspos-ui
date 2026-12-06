@@ -4,9 +4,16 @@ Feature: Board HTML tool
     Given the FEN "4k3/8/8/8/8/8/8/3QK3 w - - 0 1"
     When the board HTML is rendered
     Then the HTML contains 64 squares
-    And the HTML contains the queen glyph
+    And the HTML contains the white queen glyph
+    And the HTML contains the black king glyph
     And the HTML shows "White to move"
     And the HTML contains the square "a8"
+
+  Scenario: Distinguish white and black pieces
+    Given the FEN "4k3/8/8/8/3pP3/8/8/4K3 w - - 0 1"
+    When the board HTML is rendered
+    Then the HTML contains the white pawn glyph
+    And the HTML contains the black pawn glyph
 
   Scenario: Highlight the last move
     Given the FEN "4k3/8/8/8/8/8/8/3QK3 b - - 0 1"

@@ -7,7 +7,7 @@ export const analysePositionSchema = z.object({
 		.enum(['lite', 'full', 'lc0'])
 		.optional()
 		.describe(
-			'Engine build: lite/full Stockfish, or lc0 for Leela. Defaults to the current engine.'
+			'Engine build: lite/full Stockfish, or lc0 for Leela. Defaults to the current analysis when it matches, otherwise Stockfish lite.'
 		),
 	network: z
 		.string()
@@ -17,9 +17,11 @@ export const analysePositionSchema = z.object({
 		.number()
 		.int()
 		.min(1)
-		.max(30)
+		.max(24)
 		.optional()
-		.describe('Search depth. Defaults to the LLM engine settings.'),
+		.describe(
+			'Search depth, capped at 24 for interactive use. Defaults to the LLM engine settings.'
+		),
 	multipv: z.number().int().min(1).max(5).optional().describe('Number of principal variations.'),
 	hash: z.number().int().min(16).max(2048).optional().describe('Transposition table size in MB.'),
 	threads: z.number().int().min(1).max(32).optional().describe('Engine threads.')
@@ -30,7 +32,11 @@ export const getMotifsSchema = z.object({
 });
 
 export const renderBoardSchema = z.object({
-	fen: z.string().describe('The FEN to display.'),
+	fen: z
+		.string()
+		.describe(
+			'The FEN to display. It must already appear in the context or a previous tool result.'
+		),
 	orientation: z
 		.enum(['white', 'black'])
 		.optional()
@@ -45,7 +51,7 @@ export const renderBoardSchema = z.object({
 
 export const analysePositionTool = tool({
 	description:
-		'Analyse a chess position with the engine. Use this for arbitrary FENs, alternative depths, more lines, or a different engine. Omit the settings to reuse the current analysis when it matches the position. Returns score, depth, principal variation and raw UCI lines.',
+		'Analyse a chess position with the engine. Use this for arbitrary FENs, alternative depths, more lines, or a different engine. Omit the settings to reuse the analysis for this FEN; if it is already running, this tool waits for it and returns the asynchronous result. Otherwise it uses Stockfish lite with the LLM engine settings. Prefer the default engine: full Stockfish and Leela may need large downloads. Returns score, depth, principal variation and a concise raw UCI excerpt.',
 	inputSchema: analysePositionSchema
 });
 
@@ -57,7 +63,7 @@ export const getMotifsTool = tool({
 
 export const renderBoardTool = tool({
 	description:
-		'Render a small chess board as HTML for inline display in the chat. Use this whenever showing a position helps. Provide the FEN and optional highlighted squares such as the last move.',
+		'Render a small chess board as HTML for inline display in the chat. Only use a FEN that already appears in the context or in a previous tool result; never invent a FEN. Call get_motifs or analyse_position first for a new position. Optional highlighted squares such as the last move are supported.',
 	inputSchema: renderBoardSchema
 });
 

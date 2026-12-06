@@ -8,6 +8,7 @@ Feature: Explanation tools
     When I open the Explanations tab
     And I send "Show me the board"
     Then the chat renders a mini board
+    And the board shows white and black pieces
     And the chat renders markdown
     And the follow-up chat request contains the board output
 
@@ -29,3 +30,22 @@ Feature: Explanation tools
     Then the chat shows the tool result "Engine analysis"
     And the follow-up chat request contains "Engine evaluation"
     And the follow-up chat request contains "Line 1"
+
+  Scenario: Await the running analysis with a tool
+    Given the home page is open
+    And the workspace has rendered
+    And the chat API returns a running analysis tool call and then a reply
+    When I open the Explanations tab
+    And I send "Analyse this position"
+    Then the chat shows the tool result "Engine analysis"
+    And the follow-up chat request contains "Engine evaluation"
+    And the follow-up chat request contains "Line 1"
+
+  Scenario: Stop after the tool budget is exhausted
+    Given the home page is open
+    And the workspace has rendered
+    And the chat API always returns a tool call
+    When I open the Explanations tab
+    And I send "Analyse everything"
+    Then the chat shows the tool limit notice
+    And the chat makes at most 7 requests

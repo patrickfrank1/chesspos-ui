@@ -22,3 +22,8 @@ Feature: Chess LLM tools
     Given a chess tool executor
     When the motifs tool is called for "not a fen"
     Then the tool call fails
+
+  Scenario: Reject a board for an unknown FEN
+    Given a chess tool executor
+    When the board tool is called for "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+    Then the board is rejected as unknown
