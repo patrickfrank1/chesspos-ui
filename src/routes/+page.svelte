@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { Chess, type Square } from 'chess.js';
+	import { dev } from '$app/env';
 	import { page } from '$app/state';
 	import ChessBoard from '#lib/components/ChessBoard.svelte';
+	import DebugSessionButton from '#lib/components/DebugSessionButton.svelte';
 	import EvaluationBar from '#lib/components/EvaluationBar.svelte';
 	import ComingSoon from '#lib/components/ComingSoon.svelte';
 	import AnalysisPanel from '#lib/components/AnalysisPanel.svelte';
@@ -511,13 +513,18 @@
 		<Resizable.Pane defaultSize={50} minSize={20} class="min-w-0">
 			<div data-testid="right-pane" class="flex h-full min-h-0 flex-col p-2">
 				<Tabs.Root bind:value={rightTab} class="flex h-full min-h-0 flex-col gap-2">
-					<Tabs.List class="shrink-0">
-						<Tabs.Trigger value="analysis" data-testid="tab-analysis">Analysis</Tabs.Trigger>
-						<Tabs.Trigger value="explanations" data-testid="tab-explanations">
-							Explanations
-						</Tabs.Trigger>
-						<Tabs.Trigger value="search" data-testid="tab-search">Search</Tabs.Trigger>
-					</Tabs.List>
+					<div class="flex w-full items-center justify-between gap-2">
+						<Tabs.List class="shrink-0">
+							<Tabs.Trigger value="analysis" data-testid="tab-analysis">Analysis</Tabs.Trigger>
+							<Tabs.Trigger value="explanations" data-testid="tab-explanations">
+								Explanations
+							</Tabs.Trigger>
+							<Tabs.Trigger value="search" data-testid="tab-search">Search</Tabs.Trigger>
+						</Tabs.List>
+						{#if dev}
+							<DebugSessionButton />
+						{/if}
+					</div>
 
 					<Tabs.Content value="analysis" class="min-h-0 flex-1 overflow-y-auto">
 						<AnalysisPanel

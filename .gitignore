@@ -31,3 +31,6 @@ vite.config.ts.timestamp-*
 
 # Generated Leela Chess Zero networks and ONNX models, see docs/lc0-assets.md
 /static/lc0
+
+# In-app debug-session screenshots
+/.debug/
