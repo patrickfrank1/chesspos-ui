@@ -279,7 +279,13 @@
 	}
 
 	function errorMessage(error: unknown): string {
-		return error instanceof Error ? error.message : 'Unknown error';
+		if (error instanceof Error) return error.message;
+		if (typeof error === 'string') return error;
+		if (error && typeof error === 'object' && 'message' in error) {
+			const message = (error as { message?: unknown }).message;
+			if (typeof message === 'string' && message.trim()) return message;
+		}
+		return 'Unknown error';
 	}
 </script>
 

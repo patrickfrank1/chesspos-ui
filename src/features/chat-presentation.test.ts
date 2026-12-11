@@ -143,4 +143,27 @@ describeFeature(feature, ({ Scenario }) => {
 			expect(secondKeys).toEqual(firstKeys);
 		});
 	});
+
+	Scenario('Keep keys unique when reasoning ids repeat', ({ Given, When, Then }) => {
+		Given('a message with two reasoning parts sharing an id', () => {
+			parts = [
+				{ type: 'reasoning', id: 'same-id', text: 'First thought.' },
+				{ type: 'reasoning', id: 'same-id', text: 'Second thought.' },
+				{ type: 'text', text: 'Answer.' }
+			];
+		});
+
+		When('the message is split into display segments', () => {
+			segments = displayMessageSegments(parts);
+		});
+
+		Then('the activity entry keys are unique', () => {
+			const activity = segments.find((segment) => segment.kind === 'activity');
+			expect(activity?.kind).toBe('activity');
+			if (activity?.kind === 'activity') {
+				const keys = activity.entries.map((entry) => entry.key);
+				expect(new Set(keys).size).toBe(keys.length);
+			}
+		});
+	});
 });

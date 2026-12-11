@@ -72,8 +72,11 @@ export function textOutput(output: unknown): string {
 }
 
 function partKey(part: ChatPart, index: number): string {
-	if (isToolUIPart(part)) return `tool-${part.toolCallId}`;
-	if (part.type === 'reasoning') return `reasoning-${part.id ?? index}`;
+	// Provider ids are not guaranteed to be unique within a message (some
+	// providers reuse the same reasoning id for multiple steps), so include the
+	// stable part index as well.
+	if (isToolUIPart(part)) return `tool-${part.toolCallId ?? 'call'}-${index}`;
+	if (part.type === 'reasoning') return `reasoning-${part.id ?? 'part'}-${index}`;
 	if (part.type === 'text') return `text-${index}`;
 	return `${part.type}-${index}`;
 }

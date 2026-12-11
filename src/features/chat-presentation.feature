@@ -26,3 +26,8 @@ Feature: Chat message presentation
     Given two snapshots of a message with reasoning, a tool call and text
     When both snapshots are split into display segments
     Then the segment keys are identical
+
+  Scenario: Keep keys unique when reasoning ids repeat
+    Given a message with two reasoning parts sharing an id
+    When the message is split into display segments
+    Then the activity entry keys are unique
