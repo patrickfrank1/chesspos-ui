@@ -2,6 +2,7 @@
 	import BugPlayIcon from '@lucide/svelte/icons/bug-play';
 	import BugStopIcon from '@lucide/svelte/icons/bug-stop';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { currentTabDisplayMediaOptions } from '#lib/debug/display-media.js';
 
 	let recording = $state(false);
 	let starting = $state(false);
@@ -95,10 +96,7 @@
 				throw new Error('Screen capture is not available in this browser.');
 			}
 
-			const media = await navigator.mediaDevices.getDisplayMedia({
-				video: { frameRate: 4 },
-				audio: false
-			});
+			const media = await navigator.mediaDevices.getDisplayMedia(currentTabDisplayMediaOptions());
 			stream = media;
 
 			const element = document.createElement('video');
@@ -210,7 +208,7 @@
 		aria-label={recording ? 'Stop debug session' : 'Start debug session'}
 		title={recording
 			? 'Stop the debug session'
-			: 'Start recording screenshots every 500 ms for the coding agent'}
+			: 'Record this tab every 500 ms for the coding agent (choose “This Tab” if asked)'}
 		disabled={starting}
 		onclick={() => (recording ? void stop() : void start())}
 	>

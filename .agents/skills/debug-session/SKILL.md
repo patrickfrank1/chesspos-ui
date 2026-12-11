@@ -14,9 +14,13 @@ what the user saw.
 
 1. Start the app with `npm run dev`.
 2. Click the bug icon next to the right-pane tabs.
-3. Choose the app tab/window in the browser's screen-share picker.
+3. The recorder asks Chrome for the current tab and preselects **This Tab**.
+   Confirm the picker so the recorder captures the tab running the app.
 4. Reproduce the bug.
 5. Click the stop button. The UI shows the session id and frame count.
+
+The capture uses the browser's screen-share API, so the browser still asks
+for permission once. It must be the app's own tab, not another tab or window.
 
 If the user says "I recorded it" but does not give a path, find the newest
 session yourself:
