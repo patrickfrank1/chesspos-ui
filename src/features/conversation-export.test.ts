@@ -114,6 +114,46 @@ describeFeature(feature, ({ Scenario }) => {
 		});
 	});
 
+	Scenario('Preface the export with the current position', ({ Given, When, Then, And }) => {
+		let position: {
+			fen: string;
+			moveHistory: string;
+			engineSummary: string;
+		};
+
+		Given('a conversation with a current position', () => {
+			messages = [
+				userMessage('What is the plan?'),
+				assistantMessage([{ type: 'text', text: 'The plan is Rxd4.' }])
+			];
+			position = {
+				fen: BOARD_FEN,
+				moveHistory: '1. e4 e5',
+				engineSummary: '+0.34 · depth 20 · e2e4'
+			};
+		});
+
+		When('the conversation is exported as HTML', () => {
+			html = exportConversationHtml(messages, { exportedAt: new Date(0), position });
+		});
+
+		Then('the HTML includes the heading {string}', (_ctx, heading: string) => {
+			expect(html).toContain(`<h2>${heading}</h2>`);
+		});
+
+		And('the HTML includes the current FEN {string}', (_ctx, fen: string) => {
+			expect(html).toContain(`data-fen="${fen}"`);
+		});
+
+		And('the HTML includes the move history {string}', (_ctx, moves: string) => {
+			expect(html).toContain(moves);
+		});
+
+		And('the HTML includes the engine summary {string}', (_ctx, summary: string) => {
+			expect(html).toContain(summary);
+		});
+	});
+
 	Scenario('Sanitize markdown', ({ Given, When, Then }) => {
 		Given('a conversation with a script element in the answer', () => {
 			messages = [

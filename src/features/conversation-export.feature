@@ -20,3 +20,11 @@ Feature: Conversation HTML export
     Given a conversation with a script element in the answer
     When the conversation is exported as HTML
     Then the exported HTML does not contain a script element
+
+  Scenario: Preface the export with the current position
+    Given a conversation with a current position
+    When the conversation is exported as HTML
+    Then the HTML includes the heading "Current position"
+    And the HTML includes the current FEN "4k3/8/8/8/8/8/8/3QK3 w - - 0 1"
+    And the HTML includes the move history "1. e4 e5"
+    And the HTML includes the engine summary "+0.34 · depth 20 · e2e4"

@@ -255,7 +255,13 @@
 
 	function exportConversation() {
 		if (chat.messages.length === 0) return;
-		downloadConversationHtml(chat.messages);
+		downloadConversationHtml(chat.messages, {
+			position: {
+				fen,
+				moveHistory: formatMoveHistory(rootFen, moves),
+				...(topLine ? { engineSummary } : {})
+			}
+		});
 	}
 
 	function stop() {

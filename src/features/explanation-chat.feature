@@ -49,6 +49,7 @@ Feature: Explanation chat
     Then the chat shows the coach reply "White has a slight space advantage."
     When I download the conversation as HTML
     Then the downloaded conversation is a standalone HTML document containing "White has a slight space advantage."
+    And the downloaded conversation is a standalone HTML document containing "Current position"
 
   Scenario: Configure the LLM provider
     Given the home page is open

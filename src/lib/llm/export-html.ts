@@ -12,10 +12,18 @@ import {
 	type ChatPart
 } from './chat-parts.js';
 
+export interface ExportPosition {
+	fen: string;
+	moveHistory?: string;
+	engineSummary?: string;
+	orientation?: 'white' | 'black';
+}
+
 export interface ConversationExportOptions {
 	title?: string;
 	exportedAt?: Date;
 	filename?: string;
+	position?: ExportPosition;
 }
 
 const FILES = 'abcdefgh';
@@ -104,7 +112,27 @@ details.reasoning { background: #fbfbf8; }
 .board svg { display: block; width: 100%; height: auto; border-radius: 8px; }
 figcaption { margin-top: 6px; color: #6b6b66; font-size: 12px; }
 figcaption.fen { margin-top: 4px; font-size: 10px; line-height: 1.4; word-break: break-all; }
+.position {
+	margin: 0 0 20px;
+	padding: 14px 16px;
+	border: 1px solid #d9d9d4;
+	border-radius: 10px;
+	background: #fff;
+}
+.position h2 { margin: 0 0 10px; font-size: 16px; line-height: 1.25; }
+.position-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+	gap: 16px;
+	align-items: start;
+}
+.position-copy p { margin: 0 0 8px; font-size: 13px; }
+.position-copy p:last-child { margin-bottom: 0; }
+.position-copy code { word-break: break-all; }
 .empty { color: #6b6b66; }
+@media (max-width: 640px) {
+	.position-grid { grid-template-columns: 1fr; }
+}
 @media print {
 	body { background: #fff; }
 	.page { max-width: none; padding: 0; }
@@ -224,6 +252,20 @@ function renderBoard(board: BoardView, index: number): string {
 	return `<figure class="board" data-fen="${escapeHtml(board.fen)}"><svg viewBox="0 0 8 8" role="img" aria-label="${escapeHtml(`Chess position ${board.fen}`)}">${marker}${squares.join('')}${pieces.join('')}${arrows}</svg>${caption}<figcaption class="fen">${turn} · <code>${escapeHtml(board.fen)}</code></figcaption></figure>`;
 }
 
+function renderPosition(position: ExportPosition, index: number): string {
+	const board: BoardView = {
+		fen: position.fen,
+		orientation: position.orientation ?? (position.fen.split(' ')[1] === 'b' ? 'black' : 'white'),
+		highlights: [],
+		arrows: [],
+		caption: 'Current position'
+	};
+	const moves = position.moveHistory?.trim();
+	const engine = position.engineSummary?.trim();
+
+	return `<section class="position"><h2>Current position</h2><div class="position-grid">${renderBoard(board, index)}<div class="position-copy">${moves ? `<p><strong>Moves:</strong> ${escapeHtml(moves)}</p>` : ''}${engine ? `<p><strong>Engine:</strong> ${escapeHtml(engine)}</p>` : ''}</div></div></section>`;
+}
+
 function renderPart(part: ChatPart, nextBoardIndex: () => number): string {
 	if (part.type === 'text') {
 		return `<div class="prose">${renderMarkdown(part.text)}</div>`;
@@ -262,6 +304,7 @@ export function exportConversationHtml(
 	const title = options.title?.trim() || 'Chess coach conversation';
 	const exportedAt = (options.exportedAt ?? new Date()).toISOString();
 	let boardIndex = 0;
+	const position = options.position ? renderPosition(options.position, boardIndex++) : '';
 	const body = messages.map((message) => renderMessage(message, () => boardIndex++)).join('\n');
 
 	return `<!doctype html>
@@ -280,6 +323,7 @@ export function exportConversationHtml(
 <p class="meta">Exported ${escapeHtml(exportedAt)}</p>
 </header>
 <main>
+${position}
 ${body || '<p class="empty">No conversation to export.</p>'}
 </main>
 </div>
