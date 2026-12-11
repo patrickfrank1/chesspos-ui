@@ -1,7 +1,7 @@
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
 import { expect } from 'vitest';
 import { getToolName, isToolUIPart, type UIMessage } from 'ai';
-import { orderedMessageParts } from '../lib/llm/chat-parts.js';
+import { displayMessageSegments, orderedMessageParts } from '../lib/llm/chat-parts.js';
 
 const feature = await loadFeature('./chat-presentation.feature');
 
@@ -20,6 +20,7 @@ function toolPart(name: string, output: unknown): UIMessage['parts'][number] {
 describeFeature(feature, ({ Scenario }) => {
 	let parts: UIMessage['parts'];
 	let ordered: UIMessage['parts'];
+	let segments: ReturnType<typeof displayMessageSegments>;
 
 	Scenario('Put rendered boards after the answer text', ({ Given, When, Then, And }) => {
 		Given('a message with reasoning, a board tool call and answer text', () => {
@@ -69,6 +70,77 @@ describeFeature(feature, ({ Scenario }) => {
 			expect(toolIndex).toBeGreaterThan(-1);
 			expect(textIndex).toBeGreaterThan(-1);
 			expect(toolIndex).toBeLessThan(textIndex);
+		});
+	});
+
+	Scenario('Group consecutive activity', ({ Given, When, Then, And }) => {
+		Given('a message with reasoning, a tool call and answer text', () => {
+			parts = [
+				{ type: 'reasoning', id: 'r1', text: 'I need the engine.' },
+				toolPart('analyse_position', 'Engine evaluation'),
+				{ type: 'text', text: 'The engine likes this position.' }
+			];
+		});
+
+		When('the message is split into display segments', () => {
+			segments = displayMessageSegments(parts);
+		});
+
+		Then('the first segment is an activity group with 2 entries', () => {
+			const first = segments[0];
+			expect(first?.kind).toBe('activity');
+			if (first?.kind === 'activity') {
+				expect(first.entries).toHaveLength(2);
+			}
+		});
+
+		And('the answer text follows the activity group', () => {
+			expect(segments[1]?.kind).toBe('text');
+		});
+	});
+
+	Scenario('Start a new activity group after answer text', ({ Given, When, Then }) => {
+		Given('a message with reasoning, answer text and more reasoning', () => {
+			parts = [
+				{ type: 'reasoning', id: 'r1', text: 'First thought.' },
+				{ type: 'text', text: 'An answer.' },
+				{ type: 'reasoning', id: 'r2', text: 'Second thought.' }
+			];
+		});
+
+		When('the message is split into display segments', () => {
+			segments = displayMessageSegments(parts);
+		});
+
+		Then('there are 2 activity groups', () => {
+			expect(segments.filter((segment) => segment.kind === 'activity')).toHaveLength(2);
+		});
+	});
+
+	Scenario('Keep stable keys across streaming snapshots', ({ Given, When, Then }) => {
+		let firstSnapshot: UIMessage['parts'];
+		let secondSnapshot: UIMessage['parts'];
+		let firstKeys: string[] = [];
+		let secondKeys: string[] = [];
+
+		const snapshot = (): UIMessage['parts'] => [
+			{ type: 'reasoning', id: 'r1', text: 'Think.' },
+			toolPart('get_motifs', 'Key motif facts'),
+			{ type: 'text', text: 'Answer.' }
+		];
+
+		Given('two snapshots of a message with reasoning, a tool call and text', () => {
+			firstSnapshot = snapshot();
+			secondSnapshot = snapshot();
+		});
+
+		When('both snapshots are split into display segments', () => {
+			firstKeys = displayMessageSegments(firstSnapshot).map((segment) => segment.key);
+			secondKeys = displayMessageSegments(secondSnapshot).map((segment) => segment.key);
+		});
+
+		Then('the segment keys are identical', () => {
+			expect(secondKeys).toEqual(firstKeys);
 		});
 	});
 });

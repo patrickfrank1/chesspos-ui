@@ -1,17 +1,55 @@
 <script lang="ts">
 	import DOMPurify from 'dompurify';
 	import { marked } from 'marked';
+	import { untrack } from 'svelte';
 
 	interface Props {
 		text: string;
 		class?: string;
+		/** While true, re-render at a capped rate instead of on every delta. */
+		streaming?: boolean;
 	}
 
-	let { text, class: className = '' }: Props = $props();
+	let { text, class: className = '', streaming = false }: Props = $props();
+	let rendered = $state(untrack(() => text));
+
+	$effect(() => {
+		if (!streaming) {
+			rendered = text;
+			return;
+		}
+
+		const interval = setInterval(() => {
+			if (rendered !== text) rendered = text;
+		}, 200);
+		return () => clearInterval(interval);
+	});
+
+	function escapeHtml(value: string): string {
+		return value.replace(/[&<>"']/g, (character) => {
+			switch (character) {
+				case '&':
+					return '&amp;';
+				case '<':
+					return '&lt;';
+				case '>':
+					return '&gt;';
+				case '"':
+					return '&quot;';
+				default:
+					return '&#39;';
+			}
+		});
+	}
+
 	let html = $derived.by(() => {
 		if (typeof window === 'undefined') return '';
-		const raw = marked.parse(text, { async: false, gfm: true, breaks: true });
-		return DOMPurify.sanitize(raw, { USE_PROFILES: { html: true } });
+		try {
+			const raw = marked.parse(rendered, { async: false, gfm: true, breaks: true });
+			return DOMPurify.sanitize(raw, { USE_PROFILES: { html: true } });
+		} catch {
+			return `<pre class="whitespace-pre-wrap">${escapeHtml(rendered)}</pre>`;
+		}
 	});
 </script>
 

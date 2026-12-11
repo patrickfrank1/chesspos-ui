@@ -12,7 +12,9 @@ Feature: Explanation tools
     And the board highlights "d1"
     And the board draws an arrow
     And the chat renders markdown that references the board
-    And the reasoning is framed like a tool call
+    And the activity is framed like a tool call
+    When I open the activity group
+    Then the activity group shows the reasoning trace
     And the board appears after the reply text
     And the reply text appears once
     And the follow-up chat request contains the board FEN
@@ -53,4 +55,5 @@ Feature: Explanation tools
     When I open the Explanations tab
     And I send "Analyse everything"
     Then the chat shows the tool limit notice
-    And the chat makes at most 7 requests
+    And the follow-up chat request contains "Tool budget"
+    And the chat makes at most 11 requests

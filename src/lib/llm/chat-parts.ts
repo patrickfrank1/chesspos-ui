@@ -1,6 +1,17 @@
 import { getToolName, isToolUIPart, type UIMessage } from 'ai';
 
 export type ChatPart = UIMessage['parts'][number];
+export type TextChatPart = Extract<ChatPart, { type: 'text' }>;
+
+export interface ChatPartEntry {
+	key: string;
+	part: ChatPart;
+}
+
+export type MessageSegment =
+	| { kind: 'activity'; key: string; entries: ChatPartEntry[] }
+	| { kind: 'text'; key: string; part: TextChatPart }
+	| { kind: 'board'; key: string; part: ChatPart };
 
 export interface BoardView {
 	fen: string;
@@ -58,6 +69,53 @@ export function textOutput(output: unknown): string {
 	} catch {
 		return 'Tool output unavailable.';
 	}
+}
+
+function partKey(part: ChatPart, index: number): string {
+	if (isToolUIPart(part)) return `tool-${part.toolCallId}`;
+	if (part.type === 'reasoning') return `reasoning-${part.id ?? index}`;
+	if (part.type === 'text') return `text-${index}`;
+	return `${part.type}-${index}`;
+}
+
+/**
+ * Split a message into stable segments: consecutive reasoning/tool activity is
+ * grouped, answer text keeps its place, and rendered boards move to the end.
+ * Keys use tool-call ids and original indices so components keep their open
+ * state while the stream appends new parts.
+ */
+export function displayMessageSegments(parts: readonly ChatPart[]): MessageSegment[] {
+	const segments: MessageSegment[] = [];
+	const boards: MessageSegment[] = [];
+	let activity: ChatPartEntry[] = [];
+	let activityKey = '';
+
+	const flushActivity = () => {
+		if (activity.length === 0) return;
+		segments.push({ kind: 'activity', key: activityKey, entries: activity });
+		activity = [];
+		activityKey = '';
+	};
+
+	parts.forEach((part, index) => {
+		const key = partKey(part, index);
+		if (part.type === 'text') {
+			flushActivity();
+			segments.push({ kind: 'text', key, part });
+			return;
+		}
+		if (isToolUIPart(part) && getToolName(part) === 'render_board') {
+			boards.push({ kind: 'board', key, part });
+			return;
+		}
+		if (part.type === 'reasoning' || isToolUIPart(part)) {
+			if (!activityKey) activityKey = `activity-${index}`;
+			activity.push({ key, part });
+		}
+	});
+
+	flushActivity();
+	return [...segments, ...boards];
 }
 
 /**

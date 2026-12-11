@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 
-const { Given, Then } = createBdd();
+const { Given, When, Then } = createBdd();
 
 const BOARD_FEN = '4k3/8/8/8/8/8/8/3QK3 w - - 0 1';
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -215,8 +215,10 @@ Given('the chat API returns a running analysis tool call and then a reply', asyn
 
 Given('the chat API always returns a tool call', async ({ page }) => {
 	requestCount = 0;
+	followUpBody = '';
 	await page.route('**/api/chat', async (route) => {
 		requestCount += 1;
+		if (requestCount > 1) followUpBody = JSON.stringify(route.request().postDataJSON());
 		const body = sse([
 			{ type: 'start' },
 			{
@@ -264,12 +266,22 @@ Then('the chat renders markdown that references the board', async ({ page }) => 
 	await expect(page.locator('strong').first()).toContainText('Key idea', { timeout: 30000 });
 });
 
-Then('the reasoning is framed like a tool call', async ({ page }) => {
-	const reasoning = page.getByTestId('chat-reasoning').last();
-	await expect(reasoning).toBeVisible({ timeout: 30000 });
-	await expect(reasoning).toHaveClass(/rounded-md/);
-	await expect(reasoning).toHaveClass(/border/);
-	await expect(reasoning.locator('summary')).toContainText('Reasoning');
+Then('the activity is framed like a tool call', async ({ page }) => {
+	const activity = page.getByTestId('chat-activity').last();
+	await expect(activity).toBeVisible({ timeout: 30000 });
+	await expect(activity).toHaveClass(/rounded-md/);
+	await expect(activity).toHaveClass(/border/);
+	await expect(activity.locator('summary')).toContainText('reasoning step');
+});
+
+When('I open the activity group', async ({ page }) => {
+	await page.getByTestId('chat-activity').last().locator('summary').click();
+});
+
+Then('the activity group shows the reasoning trace', async ({ page }) => {
+	await expect(page.getByText('I should show the key position after Qd6.')).toBeVisible({
+		timeout: 30000
+	});
 });
 
 Then('the board appears after the reply text', async ({ page }) => {

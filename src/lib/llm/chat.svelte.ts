@@ -1,11 +1,10 @@
 import { Chat } from '@ai-sdk/svelte';
 import { lastAssistantMessageNeedsToolResult } from './chat-autosend.js';
 import type { HistoricalPosition } from './context.js';
+import { MAX_TOOL_CALLS_PER_TURN, applyToolBudgetWarning } from './tool-budget.js';
 import { ResilientChatTransport } from './transport.js';
 
 export type ToolExecutor = (name: string, input: unknown) => Promise<unknown>;
-
-const MAX_TOOL_CALLS_PER_TURN = 6;
 
 /**
  * Owns the chat instance for the Explanations tab. Keeping it outside the tab
@@ -47,14 +46,16 @@ export class ExplanationChat {
 						tool: toolCall.toolName,
 						toolCallId: toolCall.toolCallId,
 						state: 'output-error',
-						errorText:
-							'Tool-call limit reached for this message. Answer with the evidence already provided.'
+						errorText: `Tool-call limit of ${MAX_TOOL_CALLS_PER_TURN} reached for this message. Answer with the evidence already provided.`
 					});
 					return;
 				}
 
 				try {
-					const output = await this.executeTool(toolCall.toolName, toolCall.input);
+					const output = applyToolBudgetWarning(
+						await this.executeTool(toolCall.toolName, toolCall.input),
+						this.toolCallsThisTurn
+					);
 					if (this.stopped) return;
 					this.chat.addToolOutput({
 						tool: toolCall.toolName,
@@ -63,11 +64,12 @@ export class ExplanationChat {
 					});
 				} catch (error) {
 					if (this.stopped) return;
+					const message = error instanceof Error ? error.message : 'The tool failed.';
 					this.chat.addToolOutput({
 						tool: toolCall.toolName,
 						toolCallId: toolCall.toolCallId,
 						state: 'output-error',
-						errorText: error instanceof Error ? error.message : 'The tool failed.'
+						errorText: applyToolBudgetWarning(message, this.toolCallsThisTurn) as string
 					});
 				}
 			}

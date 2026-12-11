@@ -4,11 +4,12 @@
 	import { untrack } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import ChatActivity from '#lib/components/ChatActivity.svelte';
 	import ChessBoard from '#lib/components/ChessBoard.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
 	import LlmSettingsPanel from '#lib/components/LlmSettings.svelte';
 	import type { EngineClient } from '#lib/engine/client.svelte.js';
-	import { boardOutput, orderedMessageParts, textOutput, toolLabel } from '#lib/llm/chat-parts.js';
+	import { boardOutput, displayMessageSegments, toolLabel } from '#lib/llm/chat-parts.js';
 	import { downloadConversationHtml } from '#lib/llm/export-html.js';
 	import { formatScore, scoreFromWhite } from '#lib/engine/uci.js';
 	import { DEFAULT_LC0_NETWORK } from '#lib/engine/lc0.js';
@@ -77,12 +78,6 @@
 
 	let provider = $derived(findLlmProvider(settings.provider));
 	let busy = $derived(chat.status === 'submitted' || chat.status === 'streaming');
-	let displayMessages = $derived(
-		chat.messages.map((message) => ({
-			...message,
-			parts: orderedMessageParts(message.parts)
-		}))
-	);
 
 	function engineSnapshot(): EngineContext | null {
 		if (client && client.fen === fen && client.lines.length > 0) {
@@ -282,6 +277,10 @@
 	function boardTurn(fen: string): string {
 		return fen.split(' ')[1] === 'b' ? 'Black to move' : 'White to move';
 	}
+
+	function errorMessage(error: unknown): string {
+		return error instanceof Error ? error.message : 'Unknown error';
+	}
 </script>
 
 <section data-testid="explanation-panel" class="flex h-full min-h-0 flex-col gap-2">
@@ -365,7 +364,7 @@
 			</div>
 		{:else}
 			<div class="flex flex-col gap-2 pb-2">
-				{#each displayMessages as message (message.id)}
+				{#each chat.messages as message (message.id)}
 					<div
 						class={cn(
 							'flex flex-col gap-1 rounded-lg border p-2',
@@ -376,55 +375,54 @@
 						<span class="text-muted-foreground text-[0.65rem] font-medium uppercase tracking-wide">
 							{message.role === 'user' ? 'You' : 'Coach'}
 						</span>
-						{#each message.parts as part (part)}
-							{#if part.type === 'text'}
-								<Markdown text={part.text} />
-							{:else if part.type === 'reasoning'}
-								<details
-									class="text-muted-foreground rounded-md border p-2 text-xs"
-									data-testid="chat-reasoning"
-								>
-									<summary class="cursor-pointer">Reasoning</summary>
-									<Markdown class="mt-1" text={part.text} />
-								</details>
-							{:else if isToolUIPart(part)}
-								{@const name = getToolName(part)}
-								{#if part.state === 'output-available' && name === 'render_board'}
-									{@const board = boardOutput(part.output)}
-									{#if board}
-										<figure
-											class="my-1 max-w-[260px]"
-											data-testid="chat-board"
-											data-fen={board.fen}
-										>
-											<ChessBoard
-												fen={board.fen}
-												orientation={board.orientation}
-												interactive={false}
-												highlightSquares={board.highlights}
-												arrows={board.arrows}
-											/>
-											{#if board.caption}
-												<figcaption class="text-muted-foreground mt-1 text-xs">
-													{board.caption}
+						{#each displayMessageSegments(message.parts) as segment (segment.key)}
+							{#if segment.kind === 'text'}
+								<Markdown text={segment.part.text} streaming={segment.part.state === 'streaming'} />
+							{:else if segment.kind === 'activity'}
+								<svelte:boundary>
+									<ChatActivity entries={segment.entries} />
+									{#snippet failed(error)}
+										<p class="text-destructive text-xs">
+											This activity could not be rendered: {errorMessage(error)}
+										</p>
+									{/snippet}
+								</svelte:boundary>
+							{:else if segment.kind === 'board'}
+								{@const part = segment.part}
+								{#if isToolUIPart(part)}
+									{@const name = getToolName(part)}
+									{#if part.state === 'output-available'}
+										{@const board = boardOutput(part.output)}
+										{#if board}
+											<figure
+												class="my-1 max-w-[260px]"
+												data-testid="chat-board"
+												data-fen={board.fen}
+											>
+												<ChessBoard
+													fen={board.fen}
+													orientation={board.orientation}
+													interactive={false}
+													highlightSquares={board.highlights}
+													arrows={board.arrows}
+												/>
+												{#if board.caption}
+													<figcaption class="text-muted-foreground mt-1 text-xs">
+														{board.caption}
+													</figcaption>
+												{/if}
+												<figcaption
+													class="text-muted-foreground mt-0.5 text-[0.7rem] leading-tight"
+												>
+													{boardTurn(board.fen)} · <code class="break-all">{board.fen}</code>
 												</figcaption>
-											{/if}
-											<figcaption class="text-muted-foreground mt-0.5 text-[0.7rem] leading-tight">
-												{boardTurn(board.fen)} · <code class="break-all">{board.fen}</code>
-											</figcaption>
-										</figure>
+											</figure>
+										{/if}
+									{:else if part.state === 'output-error'}
+										<p class="text-destructive text-xs">{part.errorText}</p>
+									{:else}
+										<p class="text-muted-foreground text-xs">{toolLabel(name)}…</p>
 									{/if}
-								{:else if part.state === 'output-available'}
-									<details class="rounded-md border p-2 text-xs">
-										<summary class="text-muted-foreground cursor-pointer">
-											{toolLabel(name)}
-										</summary>
-										<Markdown class="mt-1" text={textOutput(part.output)} />
-									</details>
-								{:else if part.state === 'output-error'}
-									<p class="text-destructive text-xs">{part.errorText}</p>
-								{:else}
-									<p class="text-muted-foreground text-xs">{toolLabel(name)}…</p>
 								{/if}
 							{/if}
 						{/each}
