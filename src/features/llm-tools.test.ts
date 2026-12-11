@@ -170,6 +170,123 @@ describeFeature(feature, ({ Scenario }) => {
 		});
 	});
 
+	Scenario('Build a hypothetical position with moves', ({ Given, When, Then, And }) => {
+		Given('a chess tool executor', () => {
+			executor = makeExecutor();
+			error = undefined;
+		});
+
+		When(
+			'the virtual board plays {string} from {string}',
+			async (_ctx, moves: string, fen: string) => {
+				try {
+					result = await executor.execute('virtual_board', {
+						fen,
+						moves: moves.split(' ')
+					});
+				} catch (caught) {
+					error = caught;
+				}
+			}
+		);
+
+		Then('the virtual board FEN is {string}', (_ctx, fen: string) => {
+			expect(error).toBeUndefined();
+			expect(result as string).toContain(`FEN: ${fen}`);
+		});
+
+		And('the virtual board lists the legal move {string}', (_ctx, move: string) => {
+			expect(result as string).toContain(move);
+		});
+	});
+
+	Scenario('Place and remove pieces on the virtual board', ({ Given, When, Then, And }) => {
+		Given('a chess tool executor', () => {
+			executor = makeExecutor();
+			error = undefined;
+		});
+
+		When(
+			'the virtual board starts from {string} and places {string} on {string}',
+			async (_ctx, fen: string, piece: string, square: string) => {
+				try {
+					result = await executor.execute('virtual_board', {
+						fen,
+						pieces: [{ square, piece }]
+					});
+				} catch (caught) {
+					error = caught;
+				}
+			}
+		);
+
+		Then('the virtual board FEN is {string}', (_ctx, fen: string) => {
+			expect(error).toBeUndefined();
+			expect(result as string).toContain(`FEN: ${fen}`);
+		});
+
+		And('the virtual board lists the legal move {string}', (_ctx, move: string) => {
+			expect(result as string).toContain(move);
+		});
+	});
+
+	Scenario('Build a position on an empty virtual board', ({ Given, When, Then }) => {
+		Given('a chess tool executor', () => {
+			executor = makeExecutor();
+			error = undefined;
+		});
+
+		When(
+			'the virtual board starts empty and places a white king on {string}, a black king on {string} and a white queen on {string}',
+			async (_ctx, whiteKing: string, blackKing: string, whiteQueen: string) => {
+				try {
+					result = await executor.execute('virtual_board', {
+						clear: true,
+						pieces: [
+							{ square: whiteKing, piece: 'K' },
+							{ square: blackKing, piece: 'k' },
+							{ square: whiteQueen, piece: 'Q' }
+						]
+					});
+				} catch (caught) {
+					error = caught;
+				}
+			}
+		);
+
+		Then('the virtual board FEN is {string}', (_ctx, fen: string) => {
+			expect(error).toBeUndefined();
+			expect(result as string).toContain(`FEN: ${fen}`);
+		});
+	});
+
+	Scenario('Reject an illegal virtual board move', ({ Given, When, Then }) => {
+		Given('a chess tool executor', () => {
+			executor = makeExecutor();
+			error = undefined;
+		});
+
+		When(
+			'the virtual board plays {string} from {string}',
+			async (_ctx, moves: string, fen: string) => {
+				try {
+					result = await executor.execute('virtual_board', {
+						fen,
+						moves: moves.split(' ')
+					});
+				} catch (caught) {
+					error = caught;
+				}
+			}
+		);
+
+		Then('the virtual board call fails and lists the legal moves', () => {
+			expect(error).toBeInstanceOf(Error);
+			expect((error as Error).message).toMatch(/illegal move/i);
+			expect((error as Error).message).toMatch(/legal moves/i);
+		});
+	});
+
 	Scenario('Reject an invalid FEN', ({ Given, When, Then }) => {
 		Given('a chess tool executor', () => {
 			executor = makeExecutor();

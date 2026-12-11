@@ -31,6 +31,50 @@ export const getMotifsSchema = z.object({
 	fen: z.string().describe('The FEN whose motif features should be summarised.')
 });
 
+export const virtualBoardSchema = z.object({
+	fen: z
+		.string()
+		.optional()
+		.describe('Starting FEN. Defaults to the position currently shown on the main board.'),
+	clear: z
+		.boolean()
+		.optional()
+		.describe(
+			'Start from an empty board instead of the FEN; the fen option is ignored. Place both kings with the pieces option.'
+		),
+	moves: z
+		.array(z.string())
+		.max(24)
+		.optional()
+		.describe(
+			'Moves to play from the starting position, in SAN (Rxd4, Nf3) or UCI (d1d4). Applied after the piece edits.'
+		),
+	pieces: z
+		.array(
+			z.object({
+				square: z.string().describe('Square in algebraic notation, for example "d5".'),
+				piece: z
+					.string()
+					.nullable()
+					.describe(
+						'Piece in FEN letter form: uppercase is White (K,Q,R,B,N,P), lowercase is Black (k,q,r,b,n,p). Use null to empty the square. Entries are applied in order.'
+					)
+			})
+		)
+		.max(32)
+		.optional()
+		.describe('Place or remove pieces before playing moves.'),
+	turn: z.enum(['w', 'b']).optional().describe('Set the side to move after the edits and moves.'),
+	castling: z.string().optional().describe('Castling rights to force, for example "KQkq" or "-".'),
+	enPassant: z
+		.string()
+		.nullable()
+		.optional()
+		.describe('En-passant target square to force, for example "e3", or null for none.'),
+	halfmove: z.number().int().min(0).optional().describe('Halfmove clock for the resulting FEN.'),
+	fullmove: z.number().int().min(1).optional().describe('Fullmove number for the resulting FEN.')
+});
+
 export const renderBoardSchema = z.object({
 	fen: z
 		.string()
@@ -71,8 +115,14 @@ export const analysePositionTool = tool({
 
 export const getMotifsTool = tool({
 	description:
-		'Return a structured motif summary for any FEN: material, king safety, pawn structure, activity, space, tactics, strategic implications and the nonzero feature set. Use this to inspect historical or hypothetical positions.',
+		'Return the complete motif catalogue for any FEN: every motif with its unambiguous definition, description and value (including zero values), plus material, king safety, pawn structure, activity, space, tactics and strategic implications. Use this to inspect historical or hypothetical positions.',
 	inputSchema: getMotifsSchema
+});
+
+export const virtualBoardTool = tool({
+	description:
+		'Manipulate a virtual chess board instead of constructing a FEN in your head. Start from a FEN (defaults to the current position), place or remove pieces, and play moves. Returns the exact resulting FEN, side to move, an ASCII board, the legal moves and the position status. Use this for every hypothetical, alternative line, or "what if" question, then pass the returned FEN verbatim to analyse_position, get_motifs or render_board.',
+	inputSchema: virtualBoardSchema
 });
 
 export const renderBoardTool = tool({
@@ -84,5 +134,6 @@ export const renderBoardTool = tool({
 export const CHESS_TOOLS = {
 	analyse_position: analysePositionTool,
 	get_motifs: getMotifsTool,
+	virtual_board: virtualBoardTool,
 	render_board: renderBoardTool
 };

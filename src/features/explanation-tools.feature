@@ -12,6 +12,9 @@ Feature: Explanation tools
     And the board highlights "d1"
     And the board draws an arrow
     And the chat renders markdown that references the board
+    And the reasoning is framed like a tool call
+    And the board appears after the reply text
+    And the reply text appears once
     And the follow-up chat request contains the board FEN
 
   Scenario: Query motifs with a tool

@@ -1,5 +1,5 @@
 import { Chat } from '@ai-sdk/svelte';
-import { lastAssistantMessageIsCompleteWithToolCalls } from 'ai';
+import { lastAssistantMessageNeedsToolResult } from './chat-autosend.js';
 import type { HistoricalPosition } from './context.js';
 import { ResilientChatTransport } from './transport.js';
 
@@ -35,7 +35,7 @@ export class ExplanationChat {
 			transport,
 			sendAutomaticallyWhen: ({ messages }) => {
 				if (this.toolLimitReached || this.stopped) return false;
-				return lastAssistantMessageIsCompleteWithToolCalls({ messages });
+				return lastAssistantMessageNeedsToolResult(messages);
 			},
 			onToolCall: async ({ toolCall }) => {
 				if (toolCall.dynamic) return;

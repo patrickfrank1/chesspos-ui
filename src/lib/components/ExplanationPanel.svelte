@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { generateId, getToolName, isToolUIPart } from 'ai';
+	import DownloadIcon from '@lucide/svelte/icons/download';
 	import { untrack } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
@@ -7,6 +8,8 @@
 	import Markdown from '#lib/components/Markdown.svelte';
 	import LlmSettingsPanel from '#lib/components/LlmSettings.svelte';
 	import type { EngineClient } from '#lib/engine/client.svelte.js';
+	import { boardOutput, orderedMessageParts, textOutput, toolLabel } from '#lib/llm/chat-parts.js';
+	import { downloadConversationHtml } from '#lib/llm/export-html.js';
 	import { formatScore, scoreFromWhite } from '#lib/engine/uci.js';
 	import { DEFAULT_LC0_NETWORK } from '#lib/engine/lc0.js';
 	import type { AnalysisCache, AnalysisRequest } from '#lib/llm/analysis-cache.js';
@@ -74,6 +77,12 @@
 
 	let provider = $derived(findLlmProvider(settings.provider));
 	let busy = $derived(chat.status === 'submitted' || chat.status === 'streaming');
+	let displayMessages = $derived(
+		chat.messages.map((message) => ({
+			...message,
+			parts: orderedMessageParts(message.parts)
+		}))
+	);
 
 	function engineSnapshot(): EngineContext | null {
 		if (client && client.fen === fen && client.lines.length > 0) {
@@ -249,6 +258,11 @@
 		input = '';
 	}
 
+	function exportConversation() {
+		if (chat.messages.length === 0) return;
+		downloadConversationHtml(chat.messages);
+	}
+
 	function stop() {
 		onstop();
 	}
@@ -263,60 +277,6 @@
 			event.preventDefault();
 			void send();
 		}
-	}
-
-	function toolLabel(name: string): string {
-		switch (name) {
-			case 'analyse_position':
-				return 'Engine analysis';
-			case 'get_motifs':
-				return 'Motif summary';
-			case 'render_board':
-				return 'Board';
-			default:
-				return name;
-		}
-	}
-
-	function textOutput(output: unknown): string {
-		if (typeof output === 'string') return output;
-		if (output === null || output === undefined) return '';
-		try {
-			return JSON.stringify(output, null, 2) ?? '';
-		} catch {
-			return 'Tool output unavailable.';
-		}
-	}
-
-	function boardOutput(output: unknown): {
-		fen: string;
-		orientation: 'white' | 'black';
-		highlights: string[];
-		arrows: { from: string; to: string }[];
-		caption?: string;
-	} | null {
-		if (typeof output !== 'object' || output === null || !('fen' in output)) return null;
-		const value = output as Record<string, unknown>;
-		if (typeof value.fen !== 'string') return null;
-		const highlights = Array.isArray(value.highlights)
-			? value.highlights.filter((square): square is string => typeof square === 'string')
-			: [];
-		const arrows = Array.isArray(value.arrows)
-			? value.arrows.flatMap((arrow) => {
-					if (typeof arrow !== 'object' || arrow === null) return [];
-					const candidate = arrow as { from?: unknown; to?: unknown };
-					return typeof candidate.from === 'string' && typeof candidate.to === 'string'
-						? [{ from: candidate.from, to: candidate.to }]
-						: [];
-				})
-			: [];
-		return {
-			fen: value.fen,
-			orientation: value.orientation === 'black' ? 'black' : 'white',
-			highlights,
-			arrows,
-			...(typeof value.caption === 'string' ? { caption: value.caption } : {})
-		};
 	}
 
 	function boardTurn(fen: string): string {
@@ -344,6 +304,17 @@
 				{onchange}
 				{ondeletekey}
 			/>
+			<Button
+				variant="outline"
+				size="icon-sm"
+				data-testid="explanation-export"
+				aria-label="Download conversation as HTML"
+				title="Download conversation as self-contained, print-ready HTML"
+				disabled={chat.messages.length === 0}
+				onclick={exportConversation}
+			>
+				<DownloadIcon class="size-4" />
+			</Button>
 			<Button
 				variant="outline"
 				size="icon-sm"
@@ -394,7 +365,7 @@
 			</div>
 		{:else}
 			<div class="flex flex-col gap-2 pb-2">
-				{#each chat.messages as message (message.id)}
+				{#each displayMessages as message (message.id)}
 					<div
 						class={cn(
 							'flex flex-col gap-1 rounded-lg border p-2',
@@ -405,11 +376,14 @@
 						<span class="text-muted-foreground text-[0.65rem] font-medium uppercase tracking-wide">
 							{message.role === 'user' ? 'You' : 'Coach'}
 						</span>
-						{#each message.parts as part, index (index)}
+						{#each message.parts as part (part)}
 							{#if part.type === 'text'}
 								<Markdown text={part.text} />
 							{:else if part.type === 'reasoning'}
-								<details class="text-muted-foreground text-xs">
+								<details
+									class="text-muted-foreground rounded-md border p-2 text-xs"
+									data-testid="chat-reasoning"
+								>
 									<summary class="cursor-pointer">Reasoning</summary>
 									<Markdown class="mt-1" text={part.text} />
 								</details>

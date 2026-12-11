@@ -11,6 +11,10 @@ Feature: Motif feature extraction
     And the held-out motifs are the expected ten
     And the motif ids cover every family
 
+  Scenario: Describe every motif
+    Given the default motif schema
+    Then every motif has a non-empty description
+
   Scenario: Describe the starting position
     Given the position "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
     When the motif features are extracted

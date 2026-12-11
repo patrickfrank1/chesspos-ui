@@ -40,6 +40,16 @@ Feature: Explanation chat
     When I reset the explanation chat
     Then the chat shows the empty state
 
+  Scenario: Download the conversation as HTML
+    Given the home page is open
+    And the workspace has rendered
+    And the chat API returns a streamed reply
+    When I open the Explanations tab
+    And I send "Explain this position"
+    Then the chat shows the coach reply "White has a slight space advantage."
+    When I download the conversation as HTML
+    Then the downloaded conversation is a standalone HTML document containing "White has a slight space advantage."
+
   Scenario: Configure the LLM provider
     Given the home page is open
     And the workspace has rendered

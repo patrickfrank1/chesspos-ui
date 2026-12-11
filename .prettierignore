@@ -22,3 +22,6 @@ skills-lock.json
 # Wide reference tables and generated fixtures
 /docs/plan/plan_motif_supervised_bottleneck.md
 /src/features/fixtures/
+
+# Plain-text chat transcripts
+/llm-chat-export.md

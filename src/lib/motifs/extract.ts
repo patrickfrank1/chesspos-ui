@@ -1392,6 +1392,7 @@ export function extractFeatures(
 export interface MotifRecordEntry {
 	id: string;
 	name: string;
+	description: string;
 	kind: MotifKind;
 	tier: MotifTier;
 	heldOut: boolean;
@@ -1438,6 +1439,7 @@ export function extractMotifRecord(
 			const base = {
 				id: motif.id,
 				name: motif.name,
+				description: motif.description,
 				kind: motif.kind,
 				tier: motif.tier,
 				heldOut: motif.heldOut

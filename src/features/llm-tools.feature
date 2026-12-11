@@ -31,6 +31,28 @@ Feature: Chess LLM tools
     Then the tool result contains "Line 1"
     And the analysis summary includes "Stockfish"
 
+  Scenario: Build a hypothetical position with moves
+    Given a chess tool executor
+    When the virtual board plays "24.Rxd4 cxd4" from "b2r3r/k4p1p/p2q1np1/NppP4/3p1Q2/P4PPB/1PP4P/1K1RR3 w - - 1 24"
+    Then the virtual board FEN is "b2r3r/k4p1p/p2q1np1/Np1P4/3p1Q2/P4PPB/1PP4P/1K2R3 w - - 0 25"
+    And the virtual board lists the legal move "Re7+"
+
+  Scenario: Place and remove pieces on the virtual board
+    Given a chess tool executor
+    When the virtual board starts from "4k3/8/8/8/8/8/8/4K3 w - - 0 1" and places "Q" on "d1"
+    Then the virtual board FEN is "4k3/8/8/8/8/8/8/3QK3 w - - 0 1"
+    And the virtual board lists the legal move "Qd8+"
+
+  Scenario: Build a position on an empty virtual board
+    Given a chess tool executor
+    When the virtual board starts empty and places a white king on "e1", a black king on "e8" and a white queen on "d1"
+    Then the virtual board FEN is "4k3/8/8/8/8/8/8/3QK3 w - - 0 1"
+
+  Scenario: Reject an illegal virtual board move
+    Given a chess tool executor
+    When the virtual board plays "Qh5" from "4k3/8/8/8/8/8/8/4K3 w - - 0 1"
+    Then the virtual board call fails and lists the legal moves
+
   Scenario: Reject an invalid FEN
     Given a chess tool executor
     When the motifs tool is called for "not a fen"

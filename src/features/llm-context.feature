@@ -30,3 +30,11 @@ Feature: LLM position context
     Given the starting position with an earlier position in the chat
     When the position context is formatted
     Then the formatted context lists the earlier FEN
+
+  Scenario: Describe every motif feature
+    Given the starting position with no engine analysis
+    When the position context is formatted
+    Then the formatted context lists every motif feature
+    And the formatted context describes "MAT-06" as "C has ≥2 bishops"
+    And the formatted context includes the zero value for "PAW-01"
+    And the formatted context labels the components of "MAT-05" as "pawn, knight, bishop, rook, queen, king"

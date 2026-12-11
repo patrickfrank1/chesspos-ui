@@ -118,6 +118,19 @@ describeFeature(feature, ({ Scenario }) => {
 		});
 	});
 
+	Scenario('Describe every motif', ({ Given, Then }) => {
+		Given('the default motif schema', () => {
+			schema = defaultMotifSchema();
+		});
+
+		Then('every motif has a non-empty description', () => {
+			for (const motif of schema.motifs) {
+				expect(motif.description.trim(), motif.id).not.toBe('');
+				expect(motif.description, motif.id).not.toBe(motif.name);
+			}
+		});
+	});
+
 	Scenario('Describe the starting position', (steps) => {
 		positionScenario(steps);
 	});

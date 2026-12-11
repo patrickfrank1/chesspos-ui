@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 
@@ -53,6 +54,17 @@ When('I send {string}', async ({ page }, text: string) => {
 
 When('I reset the explanation chat', async ({ page }) => {
 	await page.getByTestId('explanation-reset').click();
+});
+
+let downloadedConversation = '';
+
+When('I download the conversation as HTML', async ({ page }) => {
+	const downloadPromise = page.waitForEvent('download');
+	await page.getByTestId('explanation-export').click();
+	const download = await downloadPromise;
+	const path = await download.path();
+	if (!path) throw new Error('The HTML download did not produce a local file.');
+	downloadedConversation = readFileSync(path, 'utf8');
 });
 
 When('I open the LLM settings', async ({ page }) => {
@@ -120,6 +132,16 @@ Then('the chat still shows the coach reply {string}', async ({ page }, text: str
 Then('the chat shows the empty state', async ({ page }) => {
 	await expect(page.getByText('Ask about this position')).toBeVisible();
 });
+
+Then(
+	'the downloaded conversation is a standalone HTML document containing {string}',
+	async ({ page }, text: string) => {
+		await expect(page.getByTestId('explanation-panel')).toBeVisible();
+		expect(downloadedConversation).toContain('<!doctype html>');
+		expect(downloadedConversation).toContain('<style>');
+		expect(downloadedConversation).toContain(text);
+	}
+);
 
 Then('the LLM status shows {string}', async ({ page }, text: string) => {
 	await expect(page.getByTestId('llm-status')).toContainText(text);

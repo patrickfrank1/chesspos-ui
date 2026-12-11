@@ -16,6 +16,13 @@ function sse(chunks: object[]): string {
 
 const BOARD_TOOL_SSE = sse([
 	{ type: 'start' },
+	{ type: 'reasoning-start', id: 'reasoning-1' },
+	{
+		type: 'reasoning-delta',
+		id: 'reasoning-1',
+		delta: 'I should show the key position after Qd6.'
+	},
+	{ type: 'reasoning-end', id: 'reasoning-1' },
 	{ type: 'tool-input-start', toolCallId: 'call-1', toolName: 'render_board' },
 	{
 		type: 'tool-input-available',
@@ -255,6 +262,32 @@ Then('the board draws an arrow', async ({ page }) => {
 Then('the chat renders markdown that references the board', async ({ page }) => {
 	await expect(page.getByText(/board below/i).first()).toBeVisible({ timeout: 30000 });
 	await expect(page.locator('strong').first()).toContainText('Key idea', { timeout: 30000 });
+});
+
+Then('the reasoning is framed like a tool call', async ({ page }) => {
+	const reasoning = page.getByTestId('chat-reasoning').last();
+	await expect(reasoning).toBeVisible({ timeout: 30000 });
+	await expect(reasoning).toHaveClass(/rounded-md/);
+	await expect(reasoning).toHaveClass(/border/);
+	await expect(reasoning.locator('summary')).toContainText('Reasoning');
+});
+
+Then('the board appears after the reply text', async ({ page }) => {
+	const message = page.getByTestId('chat-message-assistant').last();
+	const text = message.getByText(/board below/i).last();
+	const board = message.getByTestId('chat-board').last();
+
+	await expect(text).toBeVisible({ timeout: 30000 });
+	await expect(board).toBeVisible({ timeout: 30000 });
+	const textBox = await text.boundingBox();
+	const boardBox = await board.boundingBox();
+	expect(textBox).not.toBeNull();
+	expect(boardBox).not.toBeNull();
+	expect(textBox!.y).toBeLessThan(boardBox!.y);
+});
+
+Then('the reply text appears once', async ({ page }) => {
+	await expect(page.getByText(/board below/i)).toHaveCount(1);
 });
 
 Then('the follow-up chat request contains the board FEN', () => {

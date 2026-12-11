@@ -84,7 +84,7 @@ const PASSED_RANK_LABELS = [
 	'rank 7'
 ];
 
-const COMPONENT_LABELS: Record<string, string[]> = {
+const MOTIF_COMPONENTS: Record<string, string[]> = {
 	'MAT-05': ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king'],
 	'KIN-04': ['pawn', 'knight', 'bishop', 'rook', 'queen'],
 	'ACT-15': ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king'],
@@ -103,7 +103,7 @@ const COMPONENT_LABELS: Record<string, string[]> = {
 	'LIN-08': ['light squares', 'dark squares']
 };
 
-const CATEGORY_LABELS: Record<string, string[]> = {
+const MOTIF_CLASSES: Record<string, string[]> = {
 	'STA-01': TURN_LABELS,
 	'STA-04': PHASE_LABELS,
 	'END-01': ENDGAME_LABELS,
@@ -299,44 +299,63 @@ export function formatMotifHighlights(record: MotifRecord | null): string[] {
 	];
 }
 
-function labelsFor(motif: MotifRecordEntry): Record<string, unknown> {
-	const labels: Record<string, unknown> = {};
-	const components = COMPONENT_LABELS[motif.id];
-	if (components) labels.components = components;
-	const categories = CATEGORY_LABELS[motif.id];
-	if (categories) labels.classes = categories;
-	return labels;
+function formatNumber(value: number): string {
+	return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(4)));
 }
 
-function compactMotifs(record: MotifRecord): Record<string, unknown> {
-	const output: Record<string, unknown> = {};
+function castlingLabelFor(mask: number): string {
+	const rights =
+		(mask & 1 ? 'K' : '') + (mask & 2 ? 'Q' : '') + (mask & 4 ? 'k' : '') + (mask & 8 ? 'q' : '');
+	return `${rights || 'none'} (bitmask ${mask})`;
+}
 
-	for (const motif of record.motifs) {
-		if (motif.global) {
-			output[motif.id] = {
-				name: motif.name,
-				kind: motif.kind,
-				values: motif.global,
-				...labelsFor(motif)
-			};
-			continue;
-		}
+function enPassantLabelFor(value: number): string {
+	if (value === 0) return 'none';
+	if (value >= 1 && value <= 8) return `${'abcdefgh'[value - 1]}3 (${value})`;
+	if (value >= 9 && value <= 16) return `${'abcdefgh'[value - 9]}6 (${value})`;
+	return `unknown (${value})`;
+}
 
-		const white = motif.white ?? [];
-		const black = motif.black ?? [];
-		const nonzero = white.some((entry) => entry !== 0) || black.some((entry) => entry !== 0);
-		if (!nonzero && motif.kind !== 'categorical' && motif.kind !== 'ordinal') continue;
+function featureValues(motif: MotifRecordEntry, side: 'w' | 'b' | null): number[] {
+	if (side === null) return motif.global ?? [];
+	return side === 'w' ? (motif.white ?? []) : (motif.black ?? []);
+}
 
-		output[motif.id] = {
-			name: motif.name,
-			kind: motif.kind,
-			white,
-			black,
-			...labelsFor(motif)
-		};
+function formatFeatureValue(motif: MotifRecordEntry, side: 'w' | 'b' | null): string {
+	const values = featureValues(motif, side);
+	const components = MOTIF_COMPONENTS[motif.id];
+	if (components && values.length > 1) {
+		return `{${components
+			.map((label, index) => `${label}:${formatNumber(values[index] ?? 0)}`)
+			.join(', ')}}`;
 	}
 
-	return output;
+	const raw = values[0] ?? 0;
+	if (motif.id === 'STA-02') return castlingLabelFor(raw);
+	if (motif.id === 'STA-03') return enPassantLabelFor(raw);
+
+	const classes = MOTIF_CLASSES[motif.id];
+	if (classes) return `${classes[raw] ?? `unknown (${raw})`} (${raw})`;
+	return formatNumber(raw);
+}
+
+/**
+ * Render one catalogue row with its unambiguous definition and every value.
+ * The description is the canonical definition from the motif catalogue.
+ */
+export function formatMotifFeature(motif: MotifRecordEntry): string {
+	const scope = motif.global === undefined ? 'per colour' : 'global';
+	const components = MOTIF_COMPONENTS[motif.id];
+	const classes = MOTIF_CLASSES[motif.id];
+	let line = `${motif.id} ${motif.name} [${motif.kind}, ${scope}] ${motif.description}.`;
+	if (components) line += ` Components [${components.join(', ')}].`;
+	if (classes) line += ` Classes [${classes.join(', ')}].`;
+	if (scope === 'per colour') {
+		line += ` White=${formatFeatureValue(motif, 'w')} Black=${formatFeatureValue(motif, 'b')}`;
+	} else {
+		line += ` Value=${formatFeatureValue(motif, null)}`;
+	}
+	return line;
 }
 
 export function formatMotifSummary(record: MotifRecord | null, error?: string): string {
@@ -348,11 +367,11 @@ export function formatMotifSummary(record: MotifRecord | null, error?: string): 
 	if (record) {
 		lines.push(
 			'',
-			'Structured motif features (per-colour channels are omitted when all zero; global rows are always included):',
-			'```json',
-			JSON.stringify(compactMotifs(record), null, 2),
-			'```'
+			`Structured motif features (complete catalogue: all ${record.motifs.length} motifs, including zero values):`,
+			"Legend: C = the side the row describes; enemy = the opposite colour; rel rank = rank counted from C's own side. Binary features use 1=true and 0=false. Per-colour rows show White= and Black=; global rows show Value=.",
+			''
 		);
+		for (const motif of record.motifs) lines.push(formatMotifFeature(motif));
 	} else {
 		lines.push('', `Motif features unavailable: ${error ?? 'unknown error'}`);
 	}

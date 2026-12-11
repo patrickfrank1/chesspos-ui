@@ -8,6 +8,7 @@ import {
 	type EngineContext,
 	type PositionContext
 } from '../lib/llm/context.js';
+import { defaultMotifSchema } from '../lib/motifs/index.js';
 
 const feature = await loadFeature('./llm-context.feature');
 
@@ -48,7 +49,7 @@ describeFeature(feature, ({ Scenario }) => {
 
 		And('the formatted context contains structured motif features', () => {
 			expect(formatted).toContain('Structured motif features');
-			expect(formatted).toContain('"MAT-01"');
+			expect(formatted).toContain('MAT-01 material_total');
 		});
 	});
 
@@ -158,5 +159,53 @@ describeFeature(feature, ({ Scenario }) => {
 			expect(formatted).toContain('Previously discussed positions');
 			expect(formatted).toContain('4k3/8/8/8/8/8/8/3QK3 w - - 0 1');
 		});
+	});
+
+	Scenario('Describe every motif feature', ({ Given, When, Then, And }) => {
+		Given('the starting position with no engine analysis', () => {
+			context = buildPositionContext({
+				fen: START_FEN,
+				rootFen: START_FEN,
+				moves: [],
+				engine: null
+			});
+		});
+
+		When('the position context is formatted', () => {
+			formatted = formatPositionContext(context);
+		});
+
+		Then('the formatted context lists every motif feature', () => {
+			for (const motif of defaultMotifSchema().motifs) {
+				expect(formatted, `missing ${motif.id} ${motif.name}`).toContain(
+					`${motif.id} ${motif.name}`
+				);
+			}
+		});
+
+		And(
+			'the formatted context describes {string} as {string}',
+			(_ctx, id: string, text: string) => {
+				const line = formatted.split('\n').find((entry) => entry.startsWith(`${id} `));
+				expect(line, `no row for ${id}`).toBeDefined();
+				expect(line).toContain(text);
+			}
+		);
+
+		And('the formatted context includes the zero value for {string}', (_ctx, id: string) => {
+			const line = formatted.split('\n').find((entry) => entry.startsWith(`${id} `));
+			expect(line, `no row for ${id}`).toBeDefined();
+			expect(line).toContain('White=0');
+			expect(line).toContain('Black=0');
+		});
+
+		And(
+			'the formatted context labels the components of {string} as {string}',
+			(_ctx, id: string, labels: string) => {
+				const line = formatted.split('\n').find((entry) => entry.startsWith(`${id} `));
+				expect(line, `no row for ${id}`).toBeDefined();
+				expect(line).toContain(`[${labels}]`);
+			}
+		);
 	});
 });
