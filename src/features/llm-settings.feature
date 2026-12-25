@@ -5,14 +5,14 @@ Feature: LLM settings
     When the LLM settings are loaded
     Then the provider is "openai"
     And the model is "gpt-4o-mini"
-    And the engine depth is 20
+    And the settings have no engine override
     And the system prompt is not empty
 
-  Scenario: Normalize hand-edited settings
-    Given saved LLM settings with an unknown provider and depth 900
+  Scenario: Ignore legacy engine settings
+    Given saved LLM settings with an unknown provider and legacy engine settings
     When the settings are normalized
     Then the provider is "openai"
-    And the engine depth is 30
+    And the settings have no engine override
 
   Scenario: Upgrade an old default prompt
     Given saved LLM settings with the old default prompt

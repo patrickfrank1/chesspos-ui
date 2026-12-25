@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { generateId, getToolName, isToolUIPart } from 'ai';
 	import DownloadIcon from '@lucide/svelte/icons/download';
-	import { untrack } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import ChatActivity from '#lib/components/ChatActivity.svelte';
@@ -13,7 +12,7 @@
 	import { downloadConversationHtml } from '#lib/llm/export-html.js';
 	import { formatScore, scoreFromWhite } from '#lib/engine/uci.js';
 	import type { AnalysisSettings } from '#lib/engine/settings.js';
-	import type { AnalysisCache } from '#lib/llm/analysis-cache.js';
+	import type { AnalysisResultCache } from '#lib/llm/analysis-cache.js';
 	import {
 		buildPositionContext,
 		formatMoveHistory,
@@ -23,11 +22,8 @@
 	} from '#lib/llm/context.js';
 	import { findLlmProvider } from '#lib/llm/providers.js';
 	import type { LlmSettings } from '#lib/llm/settings.js';
-	import {
-		analysisRequestFor,
-		engineContextFor,
-		engineSnapshotFromClient
-	} from '#lib/state/board-analysis.js';
+	import type { AnalysisSettingsRequest } from '#lib/llm/settings-request.js';
+	import { analysisRequestFor, engineContextFor } from '#lib/state/board-analysis.js';
 	import { extractMotifRecord, type MotifRecord } from '#lib/motifs/index.js';
 	import { cn } from '#lib/utils.js';
 	import type { Chat } from '@ai-sdk/svelte';
@@ -46,7 +42,9 @@
 		apiKey: string;
 		positionHistory: HistoricalPosition[];
 		toolLimitReached: boolean;
-		analysisCache: AnalysisCache;
+		analysisCache: AnalysisResultCache;
+		settingsRequest?: AnalysisSettingsRequest | null;
+		ondismisssettingsrequest?: () => void;
 		onchange: (settings: LlmSettings, apiKey: string) => void;
 		onreset: () => void;
 		ondeletekey: () => void;
@@ -55,6 +53,7 @@
 		onstop: () => void;
 		onanalysisrequested?: () => void;
 		onensureanalysis?: () => void;
+		onopenanalysissettings?: () => void;
 	}
 
 	let {
@@ -72,6 +71,8 @@
 		positionHistory,
 		toolLimitReached,
 		analysisCache,
+		settingsRequest = null,
+		ondismisssettingsrequest,
 		onchange,
 		onreset,
 		ondeletekey,
@@ -79,7 +80,8 @@
 		onbeginturn,
 		onstop,
 		onanalysisrequested,
-		onensureanalysis
+		onensureanalysis,
+		onopenanalysissettings
 	}: Props = $props();
 
 	let input = $state('');
@@ -89,18 +91,6 @@
 	let busy = $derived(chat.status === 'submitted' || chat.status === 'streaming');
 	let request = $derived(analysisRequestFor(client, analysisSettings));
 	let engineContext = $derived(engineContextFor(fen, client, request, analysisCache));
-
-	// Keep completed analyses so a follow-up about the same position does not
-	// start the engine again.
-	$effect(() => {
-		const current = client;
-		if (!current || current.fen !== fen) return;
-		if (current.search === 'searching' || current.lines.length === 0) return;
-		const snapshot = engineSnapshotFromClient(fen, current);
-		if (!snapshot) return;
-		const cacheRequest = analysisRequestFor(current, analysisSettings);
-		untrack(() => analysisCache.set(fen, cacheRequest, snapshot));
-	});
 
 	let motifState = $derived.by<{ record: MotifRecord | null; error?: string }>(() => {
 		try {
@@ -137,6 +127,30 @@
 		'What are the imbalances?',
 		'What is the best plan for the side to move?'
 	];
+
+	const SETTING_LABELS = {
+		depth: 'Depth',
+		multipv: 'Lines',
+		hash: 'Memory (MB)',
+		threads: 'Threads'
+	} as const;
+
+	let requestedChanges = $derived.by(() => {
+		if (!settingsRequest) return [];
+		return (
+			Object.entries(settingsRequest.requested) as [
+				keyof typeof SETTING_LABELS,
+				number | undefined
+			][]
+		)
+			.filter((entry): entry is [keyof typeof SETTING_LABELS, number] => entry[1] !== undefined)
+			.map(([key, requested]) => ({
+				key,
+				label: SETTING_LABELS[key],
+				current: analysisSettings[key],
+				requested
+			}));
+	});
 
 	/** Ask the board controller to ensure the configured analysis exists. */
 	function startAnalysis(): void {
@@ -263,16 +277,7 @@
 		</div>
 
 		<div class="flex shrink-0 items-center gap-1">
-			<LlmSettingsPanel
-				{settings}
-				{apiKey}
-				threadsAvailable={client !== null &&
-					client.variant === 'multi' &&
-					client.engine.kind === 'stockfish'}
-				threadsMax={client?.maxThreads ?? 1}
-				{onchange}
-				{ondeletekey}
-			/>
+			<LlmSettingsPanel {settings} {apiKey} {onchange} {ondeletekey} {onopenanalysissettings} />
 			<Button
 				variant="outline"
 				size="icon-sm"
@@ -303,6 +308,43 @@
 		>
 			Finish setup to ask the coach about this position.
 		</p>
+	{/if}
+
+	{#if settingsRequest}
+		<div
+			class="flex shrink-0 flex-col gap-1.5 rounded-lg border p-2 text-xs"
+			data-testid="settings-request"
+		>
+			<div class="flex items-start justify-between gap-2">
+				<span class="font-medium">Analysis settings requested</span>
+				<Button
+					variant="ghost"
+					size="xs"
+					data-testid="settings-request-dismiss"
+					onclick={() => ondismisssettingsrequest?.()}
+				>
+					Dismiss
+				</Button>
+			</div>
+			<p class="text-muted-foreground">{settingsRequest.reason}</p>
+			<ul class="flex flex-col gap-0.5">
+				{#each requestedChanges as change (change.key)}
+					<li>
+						{change.label}: {change.current} → {change.requested}
+					</li>
+				{/each}
+			</ul>
+			<div>
+				<Button
+					variant="outline"
+					size="xs"
+					data-testid="settings-request-open"
+					onclick={() => onopenanalysissettings?.()}
+				>
+					Open Analysis settings
+				</Button>
+			</div>
+		</div>
 	{/if}
 
 	<div class="shrink-0 rounded-lg border p-2 text-xs" data-testid="explanation-context">

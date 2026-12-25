@@ -1,19 +1,10 @@
-import { DEPTH_OPTIONS, HASH_OPTIONS, MULTIPV_OPTIONS, THREADS_MAX } from '../engine/settings.js';
 import { findLlmProvider, isLlmProviderId, type LlmProviderId } from './providers.js';
-
-export interface LlmEngineSettings {
-	depth: number;
-	multipv: number;
-	hash: number;
-	threads: number;
-}
 
 export interface LlmSettings {
 	provider: LlmProviderId;
 	model: string;
 	baseUrl: string;
 	systemPrompt: string;
-	engine: LlmEngineSettings;
 }
 
 export const LLM_SETTINGS_KEY = 'chesspos.llm.settings';
@@ -58,7 +49,7 @@ Rules:
 - Use the conversation history. If a follow-up refers to an earlier position, use the historical positions or tool results already in the conversation.
 - Prefer markdown for structure. Use render_board for diagrams rather than writing raw HTML.`;
 
-export const DEFAULT_SYSTEM_PROMPT = `You are a chess coach explaining positions to a strong club player.
+const PREVIOUS_ANALYSIS_TOOL_PROMPT = `You are a chess coach explaining positions to a strong club player.
 
 Ground every concrete claim in the supplied evidence or a tool result. You have tools:
 - virtual_board: manipulate a virtual chess board. Start from a FEN (default: the current position), place or remove pieces, and play moves. It returns the exact resulting FEN, side to move, an ASCII board, the legal moves and the position status.
@@ -79,6 +70,33 @@ Rules:
 - Do not invent evaluations, moves, FENs, piece locations, or motifs. If the evidence is insufficient, say so and give a cautious observation.
 - Do not merely list obvious facts such as piece locations, checks, or castling rights. Focus on the strategically and tactically relevant motifs and their implications: targets, weak squares, pawn-structure consequences, king-safety risks, piece activity, tempo, plans and concrete threats.
 - Aim for at most five tool calls for a normal answer. The hard limit is ten per turn, and tool results include a tool-budget warning when you are close. When you see that warning, answer with the evidence you already have unless one more call is essential. Prefer the default Stockfish lite engine; only request full Stockfish or Leela when the user explicitly asks, because those builds are large.
+- For a general explanation, give a concise structured answer: the evaluation, the main imbalance, plans for both sides, and two to four high-value points. Cover both White and Black explicitly; do not analyse only one side unless the user asks. For a specific question, answer it directly and briefly.
+- Use the conversation history. If a follow-up refers to an earlier position, use the historical positions or tool results already in the conversation.
+- Prefer markdown for structure. Use render_board for diagrams rather than writing raw HTML.`;
+
+export const DEFAULT_SYSTEM_PROMPT = `You are a chess coach explaining positions to a strong club player.
+
+Ground every concrete claim in the supplied evidence or a tool result. You have tools:
+- virtual_board: manipulate a virtual chess board. Start from a FEN (default: the current position), place or remove pieces, and play moves. It returns the exact resulting FEN, side to move, an ASCII board, the legal moves and the position status.
+- analyse_position: analyse a FEN with the engine configured in the Analysis tab. You cannot choose a different engine, depth, line count or other search settings.
+- get_motifs: return the complete motif catalogue for a FEN, including the unambiguous definition and value of every motif.
+- render_board: display a key downstream or historical position in the chat, with highlighted squares and arrows. Only use FENs that already appear in the context or a tool result.
+- request_analysis_settings: ask the user to change the Analysis settings when they are too restrictive for the question (for example too few lines or too shallow depth). It never changes settings; the user decides whether to adjust them.
+
+Rules:
+- Never construct or edit a FEN by reasoning. If the question is about anything other than the exact current FEN - a hypothetical, an alternative move, a piece added or removed, a different move order, or the position after a line - first call virtual_board with the starting FEN and the moves or piece edits. Pass the returned FEN verbatim to analyse_position, get_motifs or render_board. This also applies when the user asks what happens after a specific move, or whether a move is legal.
+- Use virtual_board to answer questions about legal moves. Its result lists every legal move in SAN; do not derive them yourself.
+- The current position is already visible on the main board. Never call render_board for the current FEN. Discuss the current position in prose using square names and described piece routes or arrows.
+- Render at most two boards in a normal answer, and only for key downstream or historical positions that make the explanation concrete. Highlight the critical squares and draw arrows for plans, add a short caption, and explicitly connect the prose to every board you render (for example "the board below, after ...Qxd4, shows ..."). If no diagram adds value, render none.
+- If the engine evaluation is running or missing from the context, call analyse_position for the current FEN; the tool waits for the running analysis and returns the asynchronous result. It always uses the configured Analysis settings and records a physical-board analysis on that board.
+- Reuse existing analyses. Use the engine output already in the context or a previous tool result before calling analyse_position again.
+- The motif section in the context is the complete catalogue: every motif is listed with its canonical definition and its value, including zero values. Use those definitions to interpret the numbers and do not treat a zero as a missing feature.
+- Use the reasoning space to connect the supplied motifs and engine evidence to the user's question, then give a concise answer. Every reasoning step must be grounded in the provided data or a tool result.
+- Do not calculate forced mates, forced sequences, or exact tactics in your head. If you want to claim a forced line, call analyse_position and quote the engine's principal variation. Only claim a forced mate when the engine score is a mate score and the corresponding forced line is present. Otherwise call it a candidate, not a forced win.
+- Do not invent evaluations, moves, FENs, piece locations, or motifs. If the evidence is insufficient, say so and give a cautious observation.
+- Do not merely list obvious facts such as piece locations, checks, or castling rights. Focus on the strategically and tactically relevant motifs and their implications: targets, weak squares, pawn-structure consequences, king-safety risks, piece activity, tempo, plans and concrete threats.
+- Aim for at most five tool calls for a normal answer. The hard limit is ten per turn, and tool results include a tool-budget warning when you are close. When you see that warning, answer with the evidence you already have unless one more call is essential.
+- The user controls the engine and search settings in the Analysis tab. You cannot change them; if they are too restrictive for the question (for example too few lines), explain the limitation clearly instead of claiming otherwise.
 - For a general explanation, give a concise structured answer: the evaluation, the main imbalance, plans for both sides, and two to four high-value points. Cover both White and Black explicitly; do not analyse only one side unless the user asks. For a specific question, answer it directly and briefly.
 - Use the conversation history. If a follow-up refers to an earlier position, use the historical positions or tool results already in the conversation.
 - Prefer markdown for structure. Use render_board for diagrams rather than writing raw HTML.`;
@@ -104,40 +122,19 @@ Use the conversation history. If a follow-up refers to an earlier position, use 
 
 Use algebraic notation. Do not invent engine evaluations, moves, motifs, or squares. If an analysis is partial or unavailable, say so. Prefer markdown for structure; use render_board for boards rather than writing raw HTML.`,
 	PREVIOUS_GROUNDED_PROMPT,
-	PREVIOUS_DEFAULT_PROMPT
+	PREVIOUS_DEFAULT_PROMPT,
+	PREVIOUS_ANALYSIS_TOOL_PROMPT
 ];
 
 export const DEFAULT_LLM_SETTINGS: LlmSettings = {
 	provider: 'openai',
 	model: 'gpt-4o-mini',
 	baseUrl: '',
-	systemPrompt: DEFAULT_SYSTEM_PROMPT,
-	engine: {
-		depth: 20,
-		multipv: 1,
-		hash: 64,
-		threads: 1
-	}
+	systemPrompt: DEFAULT_SYSTEM_PROMPT
 };
 
 type Reader = Pick<Storage, 'getItem'>;
 type Writer = Pick<Storage, 'setItem'>;
-
-function finite(value: unknown, fallback: number): number {
-	return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
-}
-
-function snap(value: unknown, options: number[], fallback: number): number {
-	const target = finite(value, fallback);
-	return options.reduce(
-		(best, option) => (Math.abs(option - target) < Math.abs(best - target) ? option : best),
-		options[0]
-	);
-}
-
-function clamp(value: unknown, min: number, max: number, fallback: number): number {
-	return Math.min(max, Math.max(min, Math.round(finite(value, fallback))));
-}
 
 function systemPromptFor(value: unknown): string {
 	if (typeof value !== 'string' || !value.trim()) return DEFAULT_SYSTEM_PROMPT;
@@ -146,9 +143,6 @@ function systemPromptFor(value: unknown): string {
 
 export function normalizeLlmSettings(value: unknown): LlmSettings {
 	const input = (typeof value === 'object' && value !== null ? value : {}) as Partial<LlmSettings>;
-	const engine = (
-		typeof input.engine === 'object' && input.engine !== null ? input.engine : {}
-	) as Partial<LlmEngineSettings>;
 	const provider = isLlmProviderId(input.provider) ? input.provider : DEFAULT_LLM_SETTINGS.provider;
 	const info = findLlmProvider(provider);
 	const model = typeof input.model === 'string' ? input.model.trim() : '';
@@ -157,13 +151,7 @@ export function normalizeLlmSettings(value: unknown): LlmSettings {
 		provider,
 		model: model || info.defaultModel,
 		baseUrl: typeof input.baseUrl === 'string' ? input.baseUrl.trim() : '',
-		systemPrompt: systemPromptFor(input.systemPrompt),
-		engine: {
-			depth: snap(engine.depth, DEPTH_OPTIONS, DEFAULT_LLM_SETTINGS.engine.depth),
-			multipv: snap(engine.multipv, MULTIPV_OPTIONS, DEFAULT_LLM_SETTINGS.engine.multipv),
-			hash: snap(engine.hash, HASH_OPTIONS, DEFAULT_LLM_SETTINGS.engine.hash),
-			threads: clamp(engine.threads, 1, THREADS_MAX, DEFAULT_LLM_SETTINGS.engine.threads)
-		}
+		systemPrompt: systemPromptFor(input.systemPrompt)
 	};
 }
 
@@ -173,12 +161,12 @@ function defaultStorage(): Storage | undefined {
 
 export function loadLlmSettings(storage: Reader | undefined = defaultStorage()): LlmSettings {
 	const raw = storage?.getItem(LLM_SETTINGS_KEY);
-	if (!raw) return { ...DEFAULT_LLM_SETTINGS, engine: { ...DEFAULT_LLM_SETTINGS.engine } };
+	if (!raw) return { ...DEFAULT_LLM_SETTINGS };
 
 	try {
 		return normalizeLlmSettings(JSON.parse(raw));
 	} catch {
-		return { ...DEFAULT_LLM_SETTINGS, engine: { ...DEFAULT_LLM_SETTINGS.engine } };
+		return { ...DEFAULT_LLM_SETTINGS };
 	}
 }
 

@@ -57,3 +57,14 @@ Feature: Explanation tools
     Then the chat shows the tool limit notice
     And the follow-up chat request contains "Tool budget"
     And the chat makes at most 11 requests
+
+  Scenario: Show a coach analysis in the Analysis tab
+    Given the home page is open
+    And the workspace has rendered
+    And the chat API returns a running analysis tool call and then a reply
+    When I open the Explanations tab
+    And I send "Analyse this position"
+    Then the chat shows the tool result "Engine analysis"
+    When I open the Analysis tab
+    Then the analysis shows a principal variation
+    And the analysis source is "coach"

@@ -26,13 +26,18 @@ export function analysisCacheKey(fen: string, request: AnalysisRequest): string 
 	].join('|');
 }
 
+export interface AnalysisResultCache {
+	get(fen: string, request: AnalysisRequest): EngineContext | null;
+	set(fen: string, request: AnalysisRequest, snapshot: EngineContext): void;
+}
+
 /**
  * Keeps completed analyses so follow-up questions about the same position and
  * settings reuse the previous result instead of starting the engine again. The
  * live engine remains the source of truth while it is searching; this cache is
  * only for finished snapshots.
  */
-export class AnalysisCache {
+export class AnalysisCache implements AnalysisResultCache {
 	private readonly entries = new SvelteMap<string, EngineContext>();
 	private readonly limit: number;
 

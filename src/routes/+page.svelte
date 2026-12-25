@@ -22,8 +22,7 @@
 	import { describeStatus } from '#lib/chess/status.js';
 	import { scoreFromWhite, type Score } from '#lib/engine/uci.js';
 	import type { BoardMove, LegalMove, SetupPiece } from '#lib/chess/types.js';
-	import { EngineClient } from '#lib/engine/client.svelte.js';
-	import { findEngine } from '#lib/engine/engines.js';
+	import { EngineService } from '#lib/engine/engine-service.svelte.js';
 	import {
 		previewPosition,
 		startPreview,
@@ -31,7 +30,13 @@
 		type PreviewState
 	} from '#lib/engine/preview.js';
 	import { AnalysisController } from '#lib/state/analysis-controller.svelte.js';
-	import { activePreviewFor } from '#lib/state/board-analysis.js';
+	import {
+		activePreviewFor,
+		analysisRequestFor,
+		engineContextFor,
+		engineSnapshotFromClient
+	} from '#lib/state/board-analysis.js';
+	import { AnalysisStore } from '#lib/state/analysis-store.svelte.js';
 	import {
 		DEFAULT_SETTINGS,
 		loadSettings,
@@ -48,11 +53,10 @@
 		type LlmSettings
 	} from '#lib/llm/settings.js';
 	import { ExplanationChat } from '#lib/llm/chat.svelte.js';
-	import { AnalysisCache } from '#lib/llm/analysis-cache.js';
 	import { ChessToolExecutor } from '#lib/llm/tool-executor.svelte.js';
 	import type { PhysicalBoard } from '#lib/state/physical-board.svelte.js';
 	import { Workspace } from '#lib/state/workspace.svelte.js';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 
 	const requestedFen = page.url.searchParams.get('fen');
 	const hasRequestedFen = requestedFen !== null;
@@ -62,27 +66,30 @@
 		? ({ kind: 'fen', fen: startFen } as const)
 		: ({ kind: 'default-game' } as const);
 
-	const analysisCache = new AnalysisCache();
+	const analysisStore = new AnalysisStore();
 
-	let engine = $state<EngineClient | null>(null);
+	let engineService = $state.raw<EngineService | null>(null);
+	let engine = $derived(engineService?.client ?? null);
 	let settings = $state<AnalysisSettings>({ ...DEFAULT_SETTINGS });
 	let settingsReady = $state(false);
-	let llmSettings = $state<LlmSettings>({
-		...DEFAULT_LLM_SETTINGS,
-		engine: { ...DEFAULT_LLM_SETTINGS.engine }
-	});
+	let llmSettings = $state<LlmSettings>({ ...DEFAULT_LLM_SETTINGS });
 	let llmSettingsReady = $state(false);
 	let llmApiKey = $state('');
 	let rightTab = $state('analysis');
+	let analysisSettingsOpen = $state(false);
 
 	function createBoardConversation(board: PhysicalBoard) {
+		let chat: ExplanationChat;
 		const toolExecutor = new ChessToolExecutor({
-			getClient: () => engine,
-			getSettings: () => llmSettings,
+			getEngine: () => engineService,
+			getAnalysisSettings: () => settings,
 			getCurrentFen: () => board.fen,
-			cache: analysisCache
+			getPhysicalFens: () => board.allFens,
+			getBoardId: () => board.id,
+			cache: analysisStore,
+			onSettingsRequest: (request) => chat.requestAnalysisSettings(request)
 		});
-		const chat = new ExplanationChat(
+		chat = new ExplanationChat(
 			(name, input) => toolExecutor.execute(name, input),
 			() => toolExecutor.stop()
 		);
@@ -101,11 +108,11 @@
 		conversationFactory: createBoardConversation
 	});
 	const analysisController = new AnalysisController({
-		getClient: () => engine,
+		getEngine: () => engineService,
 		getBoard: () => workspace.activeBoard,
 		getRightTab: () => rightTab,
 		getSettings: () => settings,
-		cache: analysisCache
+		cache: analysisStore
 	});
 	let activeBoard = $derived(workspace.activeBoard);
 
@@ -116,8 +123,15 @@
 		llmApiKey = loadLlmApiKey();
 		llmSettingsReady = true;
 
+		const service = new EngineService({
+			engine: settings.engine,
+			network: settings.network,
+			isolated: typeof crossOriginIsolated !== 'undefined' ? crossOriginIsolated : false
+		});
+		engineService = service;
+
 		return () => {
-			engine?.dispose();
+			service.dispose();
 			workspace.dispose();
 		};
 	});
@@ -142,18 +156,10 @@
 		clearLlmApiKey();
 	}
 
-	// A different engine means a different worker, so the client is rebuilt.
-	// The guard matters because replacing the settings object re-runs this
-	// effect even when the engine has not changed.
+	// A different engine build/network means a different worker.
 	$effect(() => {
-		const engineId = settings.engine;
-		const network = settings.network;
-		if (engine?.engine.id === engineId && engine.network === network) return;
-
-		engine?.dispose();
-		const client = new EngineClient(findEngine(engineId), crossOriginIsolated, undefined, network);
-		client.start();
-		engine = client;
+		if (!settingsReady || !engineService) return;
+		engineService.configure(settings.engine, settings.network);
 	});
 
 	let fen = $derived(activeBoard.fen);
@@ -178,6 +184,9 @@
 		const turn: 'w' | 'b' = fen.split(' ')[1] === 'b' ? 'b' : 'w';
 		return scoreFromWhite(line.score, turn);
 	});
+	let currentRequest = $derived(analysisRequestFor(engine, settings));
+	let analysisSnapshot = $derived(engineContextFor(fen, engine, currentRequest, analysisStore));
+	let analysisRecord = $derived(analysisStore.getPhysical(activeBoard.id, fen, currentRequest));
 
 	function noteLlmAnalysis() {
 		analysisController.noteLlmAnalysis();
@@ -189,12 +198,34 @@
 
 	function stopExplanation() {
 		activeBoard.conversation.stop();
-		if (engine?.search === 'searching') engine.pause();
+		engineService?.pause();
 	}
 
 	// Analysis follows the active physical board and the current right-pane tab.
 	$effect(() => {
 		analysisController.sync();
+	});
+
+	// Completed live analyses become cached physical-board records too. Use the
+	// request that actually produced the engine output, never newer settings.
+	$effect(() => {
+		const client = engine;
+		const board = activeBoard;
+		if (!client || client.fen !== board.fen || client.lines.length === 0) return;
+		if (client.search === 'searching') return;
+		const activeRequest = engineService?.getActiveRequest();
+		if (!activeRequest || activeRequest.fen !== board.fen) return;
+		const snapshot = engineSnapshotFromClient(board.fen, client);
+		if (!snapshot) return;
+		untrack(() =>
+			analysisStore.recordPhysical(
+				board.id,
+				board.fen,
+				activeRequest.request,
+				snapshot,
+				rightTab === 'analysis' ? 'analysis-tab' : 'coach'
+			)
+		);
 	});
 
 	// A preview never survives a change of focused tree node.
@@ -208,12 +239,18 @@
 
 	function applySettings(next: AnalysisSettings) {
 		activeBoard.clearPreview();
+		activeBoard.conversation.dismissSettingsRequest();
 		settings = next;
 	}
 
 	function handleRightTabChange(value: string) {
 		rightTab = value;
 		if (value !== 'analysis') activeBoard.clearPreview();
+	}
+
+	function openAnalysisSettings() {
+		handleRightTabChange('analysis');
+		analysisSettingsOpen = true;
 	}
 
 	function previewMove(multipv: number, index: number, pv: string[]) {
@@ -454,6 +491,9 @@
 						{#if mode === 'play'}
 							<AnalysisPanel
 								client={engine}
+								snapshot={analysisSnapshot}
+								source={analysisRecord?.source === 'coach' ? 'coach' : null}
+								bind:settingsOpen={analysisSettingsOpen}
 								{fen}
 								preview={activePreview}
 								{status}
@@ -462,6 +502,8 @@
 								onchange={applySettings}
 								onpreview={previewMove}
 								oncopy={copyLine}
+								onpause={() => engineService?.pause()}
+								onresume={() => engineService?.resume()}
 							/>
 						{:else}
 							<p class="text-muted-foreground text-sm" data-testid="analysis-setup-message">
@@ -485,7 +527,7 @@
 							apiKey={llmApiKey}
 							positionHistory={activeBoard.conversation.positionHistory}
 							toolLimitReached={activeBoard.conversation.toolLimitReached}
-							{analysisCache}
+							analysisCache={analysisStore}
 							onchange={(next: LlmSettings, key: string) => {
 								llmSettings = next;
 								llmApiKey = key;
@@ -496,8 +538,11 @@
 								activeBoard.conversation.rememberPosition(positionFen, moveHistory)}
 							onbeginturn={() => activeBoard.conversation.beginTurn()}
 							onstop={stopExplanation}
+							settingsRequest={activeBoard.conversation.settingsRequest}
+							ondismisssettingsrequest={() => activeBoard.conversation.dismissSettingsRequest()}
 							onanalysisrequested={noteLlmAnalysis}
 							onensureanalysis={ensureAnalysis}
+							onopenanalysissettings={openAnalysisSettings}
 						/>
 					</Tabs.Content>
 

@@ -17,10 +17,15 @@
 	import type { PreviewState } from '#lib/engine/preview.js';
 	import type { AnalysisSettings } from '#lib/engine/settings.js';
 	import { formatScore, scoreFromWhite } from '#lib/engine/uci.js';
+	import type { EngineContext } from '#lib/llm/context.js';
+	import type { AnalysisSource } from '#lib/state/analysis-store.svelte.js';
 	import { cn } from '#lib/utils.js';
 
 	interface Props {
 		client: EngineClient | null;
+		snapshot: EngineContext | null;
+		source?: AnalysisSource | null;
+		settingsOpen?: boolean;
 		fen: string;
 		preview: PreviewState | null;
 		status: string;
@@ -29,10 +34,26 @@
 		onchange: (settings: AnalysisSettings) => void;
 		onpreview: (multipv: number, index: number, pv: string[]) => void;
 		oncopy: (pv: string[]) => void;
+		onpause?: () => void;
+		onresume?: () => void;
 	}
 
-	let { client, fen, preview, status, finished, settings, onchange, onpreview, oncopy }: Props =
-		$props();
+	let {
+		client,
+		snapshot,
+		source = null,
+		settingsOpen = $bindable(false),
+		fen,
+		preview,
+		status,
+		finished,
+		settings,
+		onchange,
+		onpreview,
+		oncopy,
+		onpause,
+		onresume
+	}: Props = $props();
 
 	// A real space, so the variation reads as one string and copies as one.
 	const TOKEN_SEPARATOR = ' ';
@@ -47,7 +68,9 @@
 
 	let turn = $derived<'w' | 'b'>(fen.split(' ')[1] === 'b' ? 'b' : 'w');
 	let family = $derived(engineFamilyId(settings.engine));
-	let best = $derived(client && client.lines.length > 0 ? client.lines[0] : null);
+	let lines = $derived(snapshot?.lines ?? []);
+	let raw = $derived(snapshot?.raw ?? []);
+	let best = $derived(lines[0] ?? null);
 	let threadsAvailable = $derived(
 		client?.variant === 'multi' && client?.engine.kind === 'stockfish'
 	);
@@ -59,9 +82,11 @@
 				? 'failed'
 				: client.status === 'loading'
 					? 'loading'
-					: client.search === 'idle'
-						? 'ready'
-						: client.search
+					: client.fen !== fen && snapshot
+						? 'ready (cached)'
+						: client.search === 'idle'
+							? 'ready'
+							: client.search
 	);
 	let engineLabel = $derived(
 		client === null
@@ -70,14 +95,16 @@
 					client.engine.kind === 'lc0' ? ` · ${findLc0Network(settings.network).name}` : ''
 				} (${variantLabel(client.variant)})`
 	);
-	let canToggle = $derived(client !== null && client.status === 'ready' && !finished);
+	let canToggle = $derived(
+		client !== null && client.status === 'ready' && !finished && client.fen === fen
+	);
 	let percent = $derived.by(() => downloadPercent(client?.download ?? null));
 	let rawElement: HTMLPreElement | null = $state(null);
 	let followRaw = $state(true);
 
 	$effect(() => {
 		// Reading the log length keeps the scroll pinned as lines arrive.
-		void client?.raw.length;
+		void raw.length;
 		if (followRaw && rawElement) rawElement.scrollTop = rawElement.scrollHeight;
 	});
 
@@ -89,8 +116,13 @@
 	let timeText = $derived(best?.time !== undefined ? `${(best.time / 1000).toFixed(2)}s` : '—');
 
 	function toggle() {
-		if (client?.search === 'paused') client.resume();
-		else client?.pause();
+		if (client?.search === 'paused') {
+			if (onresume) onresume();
+			else client.resume();
+		} else if (client) {
+			if (onpause) onpause();
+			else client.pause();
+		}
 	}
 
 	function changeFamily(value: string | undefined) {
@@ -156,7 +188,13 @@
 				{client?.search === 'paused' ? 'Resume' : 'Pause'}
 			</Button>
 
-			<EngineSettings {settings} {threadsAvailable} {threadsMax} {onchange} />
+			<EngineSettings
+				bind:open={settingsOpen}
+				{settings}
+				{threadsAvailable}
+				{threadsMax}
+				{onchange}
+			/>
 		</div>
 
 		<p
@@ -170,6 +208,9 @@
 				<span class="text-destructive">Engine error: {client.error}</span>
 			{:else}
 				{engineLabel} · {engineState}
+				{#if source}
+					<span> · <span data-testid="analysis-source">{source}</span></span>
+				{/if}
 			{/if}
 		</p>
 	</header>
@@ -268,8 +309,8 @@
 
 		<div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
 			<ol data-testid="analysis-lines" class="flex shrink-0 flex-col gap-2 text-sm">
-				{#each client.lines as line (line.multipv)}
-					{@const tokens = tokenizePv(client.fen, line.pv)}
+				{#each lines as line (line.multipv)}
+					{@const tokens = tokenizePv(fen, line.pv)}
 					<li data-testid="analysis-line" class="flex items-start gap-2">
 						<span class="w-14 shrink-0 tabular-nums">
 							{line.score ? formatScore(scoreFromWhite(line.score, turn)) : '—'}
@@ -298,7 +339,7 @@
 					bind:this={rawElement}
 					onscroll={followOutput}
 					data-testid="raw-log"
-					class="bg-muted min-h-40 flex-1 overflow-y-auto rounded-md p-2 text-xs whitespace-pre-wrap">{client.raw.join(
+					class="bg-muted min-h-40 flex-1 overflow-y-auto rounded-md p-2 text-xs whitespace-pre-wrap">{raw.join(
 						'\n'
 					)}</pre>
 			{/if}

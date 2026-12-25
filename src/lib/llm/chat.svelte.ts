@@ -3,6 +3,7 @@ import { lastAssistantMessageNeedsToolResult } from './chat-autosend.js';
 import type { HistoricalPosition } from './context.js';
 import { MAX_TOOL_CALLS_PER_TURN, applyToolBudgetWarning } from './tool-budget.js';
 import { ResilientChatTransport } from './transport.js';
+import type { AnalysisSettingsRequest } from './settings-request.js';
 
 export type ToolExecutor = (name: string, input: unknown) => Promise<unknown>;
 
@@ -16,6 +17,7 @@ export class ExplanationChat {
 	fallbackMode = $state(false);
 	positionHistory = $state<HistoricalPosition[]>([]);
 	toolLimitReached = $state(false);
+	settingsRequest = $state<AnalysisSettingsRequest | null>(null);
 	private readonly executeTool: ToolExecutor;
 	private readonly stopTools?: () => void;
 	private toolCallsThisTurn = 0;
@@ -87,6 +89,18 @@ export class ExplanationChat {
 		this.positionHistory = [...this.positionHistory, { fen, moveHistory }].slice(-6);
 	}
 
+	requestAnalysisSettings(request: Omit<AnalysisSettingsRequest, 'id' | 'createdAt'>): void {
+		this.settingsRequest = {
+			...request,
+			id: `settings-request-${Date.now()}`,
+			createdAt: Date.now()
+		};
+	}
+
+	dismissSettingsRequest(): void {
+		this.settingsRequest = null;
+	}
+
 	stop(): void {
 		this.stopped = true;
 		this.stopTools?.();
@@ -102,5 +116,6 @@ export class ExplanationChat {
 		this.toolCallsThisTurn = 0;
 		this.toolLimitReached = false;
 		this.positionHistory = [];
+		this.settingsRequest = null;
 	}
 }

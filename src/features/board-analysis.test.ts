@@ -128,7 +128,13 @@ describeFeature(feature, ({ Scenario }) => {
 
 			When('the analysis controller synchronizes for the {string} tab', (_ctx, tab: string) => {
 				controller = new AnalysisController({
-					getClient: () => engine.client,
+					getEngine: () => ({
+						getClient: () => engine.client,
+						startLive: (fen, request) => engine.client.analyse(fen, request),
+						stopLive: () => engine.client.pause(),
+						pause: () => engine.client.pause(),
+						resume: () => engine.client.resume()
+					}),
 					getBoard: () => board,
 					getRightTab: () => tab,
 					getSettings: () => settings,
@@ -174,7 +180,13 @@ describeFeature(feature, ({ Scenario }) => {
 
 			When('the analysis controller synchronizes for the {string} tab', (_ctx, tab: string) => {
 				controller = new AnalysisController({
-					getClient: () => engine.client,
+					getEngine: () => ({
+						getClient: () => engine.client,
+						startLive: (fen, request) => engine.client.analyse(fen, request),
+						stopLive: () => engine.client.pause(),
+						pause: () => engine.client.pause(),
+						resume: () => engine.client.resume()
+					}),
 					getBoard: () => board,
 					getRightTab: () => tab,
 					getSettings: () => settings,

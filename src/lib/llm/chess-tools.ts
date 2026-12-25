@@ -2,29 +2,7 @@ import { tool } from 'ai';
 import { z } from 'zod';
 
 export const analysePositionSchema = z.object({
-	fen: z.string().describe('The FEN of the position to analyse.'),
-	engine: z
-		.enum(['lite', 'full', 'lc0'])
-		.optional()
-		.describe(
-			'Engine build: lite/full Stockfish, or lc0 for Leela. Defaults to the current analysis when it matches, otherwise Stockfish lite.'
-		),
-	network: z
-		.string()
-		.optional()
-		.describe('Leela network id when engine is lc0. Defaults to the current network.'),
-	depth: z
-		.number()
-		.int()
-		.min(1)
-		.max(24)
-		.optional()
-		.describe(
-			'Search depth, capped at 24 for interactive use. Defaults to the LLM engine settings.'
-		),
-	multipv: z.number().int().min(1).max(5).optional().describe('Number of principal variations.'),
-	hash: z.number().int().min(16).max(2048).optional().describe('Transposition table size in MB.'),
-	threads: z.number().int().min(1).max(32).optional().describe('Engine threads.')
+	fen: z.string().describe('The FEN of the position to analyse.')
 });
 
 export const getMotifsSchema = z.object({
@@ -107,9 +85,48 @@ export const renderBoardSchema = z.object({
 		.describe('Short caption naming the position or idea shown on the board.')
 });
 
+export const requestAnalysisSettingsSchema = z
+	.object({
+		reason: z
+			.string()
+			.min(1)
+			.max(300)
+			.describe(
+				'Short explanation of what evidence you need and why the current settings are insufficient.'
+			),
+		depth: z.number().int().min(1).max(30).optional().describe('Requested search depth.'),
+		multipv: z
+			.number()
+			.int()
+			.min(1)
+			.max(5)
+			.optional()
+			.describe('Requested number of principal variations.'),
+		hash: z
+			.union([
+				z.literal(16),
+				z.literal(32),
+				z.literal(64),
+				z.literal(128),
+				z.literal(256),
+				z.literal(512)
+			])
+			.optional()
+			.describe('Requested transposition table size in MB.'),
+		threads: z.number().int().min(1).max(32).optional().describe('Requested engine threads.')
+	})
+	.refine(
+		(value) =>
+			value.depth !== undefined ||
+			value.multipv !== undefined ||
+			value.hash !== undefined ||
+			value.threads !== undefined,
+		{ message: 'Request at least one analysis setting.' }
+	);
+
 export const analysePositionTool = tool({
 	description:
-		'Analyse a chess position with the engine. Use this for arbitrary FENs, alternative depths, more lines, or a different engine. Omit the settings to reuse the analysis for this FEN; if it is already running, this tool waits for it and returns the asynchronous result. Otherwise it uses Stockfish lite with the LLM engine settings. Prefer the default engine: full Stockfish and Leela may need large downloads. Returns score, depth, principal variation and a concise raw UCI excerpt.',
+		'Analyse a chess position with the engine and settings configured in the Analysis tab. You cannot choose a different engine, depth, line count or other search parameters. Reuse the running or completed analysis for this FEN; if none exists, this tool starts one with the configured settings and records it on the physical board when applicable. Returns score, depth, principal variation and a concise raw UCI excerpt.',
 	inputSchema: analysePositionSchema
 });
 
@@ -131,9 +148,16 @@ export const renderBoardTool = tool({
 	inputSchema: renderBoardSchema
 });
 
+export const requestAnalysisSettingsTool = tool({
+	description:
+		'Ask the user to change the Analysis settings when the configured engine/search settings are too restrictive for the question (for example too few lines or too shallow depth). This never changes settings. The user sees a request card and decides whether to change them.',
+	inputSchema: requestAnalysisSettingsSchema
+});
+
 export const CHESS_TOOLS = {
 	analyse_position: analysePositionTool,
 	get_motifs: getMotifsTool,
 	virtual_board: virtualBoardTool,
-	render_board: renderBoardTool
+	render_board: renderBoardTool,
+	request_analysis_settings: requestAnalysisSettingsTool
 };

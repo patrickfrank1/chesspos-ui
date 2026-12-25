@@ -7,27 +7,25 @@
 	import * as Popover from '#lib/components/ui/popover/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
-	import { HASH_OPTIONS, MULTIPV_OPTIONS } from '#lib/engine/settings.js';
 	import { findLlmProvider, isLlmProviderId, LLM_PROVIDERS } from '#lib/llm/providers.js';
 	import { DEFAULT_LLM_SETTINGS, type LlmSettings } from '#lib/llm/settings.js';
 
 	interface Props {
 		settings: LlmSettings;
 		apiKey: string;
-		threadsAvailable: boolean;
-		threadsMax: number;
 		onchange: (settings: LlmSettings, apiKey: string) => void;
 		ondeletekey: () => void;
+		onopenanalysissettings?: () => void;
 	}
 
-	let { settings, apiKey, threadsAvailable, threadsMax, onchange, ondeletekey }: Props = $props();
+	let { settings, apiKey, onchange, ondeletekey, onopenanalysissettings }: Props = $props();
 
 	let open = $state(false);
 	let draft = $state<LlmSettings>({ ...DEFAULT_LLM_SETTINGS });
 	let draftKey = $state('');
 
 	function copySettings(value: LlmSettings): LlmSettings {
-		return { ...value, engine: { ...value.engine } };
+		return { ...value };
 	}
 
 	$effect(() => {
@@ -69,22 +67,6 @@
 	function deleteKey() {
 		ondeletekey();
 		draftKey = '';
-	}
-
-	function updateDepth(event: Event) {
-		const value = Number((event.currentTarget as HTMLInputElement).value);
-		if (!Number.isFinite(value)) return;
-		update({
-			engine: { ...draft.engine, depth: Math.min(30, Math.max(1, Math.round(value))) }
-		});
-	}
-
-	function updateThreads(event: Event) {
-		const value = Number((event.currentTarget as HTMLInputElement).value);
-		if (!Number.isFinite(value)) return;
-		update({
-			engine: { ...draft.engine, threads: Math.min(threadsMax, Math.max(1, Math.round(value))) }
-		});
 	}
 
 	let providerInfo = $derived(findLlmProvider(draft.provider));
@@ -202,88 +184,24 @@
 
 			<Field.Separator />
 
-			<Field.Field orientation="horizontal">
-				<Field.FieldLabel for="llm-depth">Engine depth</Field.FieldLabel>
-				<Input
-					id="llm-depth"
-					data-testid="llm-depth"
-					type="number"
-					min="1"
-					max="30"
-					class="h-7 w-16 text-right"
-					value={String(draft.engine.depth)}
-					onchange={updateDepth}
-				/>
-			</Field.Field>
-
-			<Field.Field orientation="horizontal">
-				<Field.FieldLabel for="llm-lines">Engine lines</Field.FieldLabel>
-				<Select.Root
-					type="single"
-					value={String(draft.engine.multipv)}
-					onValueChange={(value) => {
-						if (value) update({ engine: { ...draft.engine, multipv: Number(value) } });
+			<Field.Field>
+				<Field.FieldLabel>Engine analysis</Field.FieldLabel>
+				<Field.FieldDescription>
+					The coach uses the engine and search settings configured in the Analysis tab.
+				</Field.FieldDescription>
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					data-testid="llm-open-analysis-settings"
+					onclick={() => {
+						open = false;
+						onopenanalysissettings?.();
 					}}
 				>
-					<Select.Trigger id="llm-lines" data-testid="llm-lines" size="sm">
-						{draft.engine.multipv}
-					</Select.Trigger>
-					<Select.Content>
-						{#each MULTIPV_OPTIONS as lines (lines)}
-							<Select.Item
-								value={String(lines)}
-								label={String(lines)}
-								data-testid={`llm-lines-${lines}`}
-							/>
-						{/each}
-					</Select.Content>
-				</Select.Root>
+					Open Analysis settings
+				</Button>
 			</Field.Field>
-
-			<Field.Field orientation="horizontal">
-				<Field.FieldLabel for="llm-memory">Engine memory</Field.FieldLabel>
-				<Select.Root
-					type="single"
-					value={String(draft.engine.hash)}
-					onValueChange={(value) => {
-						if (value) update({ engine: { ...draft.engine, hash: Number(value) } });
-					}}
-				>
-					<Select.Trigger id="llm-memory" data-testid="llm-memory" size="sm">
-						{draft.engine.hash} MB
-					</Select.Trigger>
-					<Select.Content>
-						{#each HASH_OPTIONS as memory (memory)}
-							<Select.Item
-								value={String(memory)}
-								label={`${memory} MB`}
-								data-testid={`llm-memory-${memory}`}
-							>
-								{memory} MB
-							</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</Field.Field>
-
-			<Field.Field orientation="horizontal" data-disabled={!threadsAvailable}>
-				<Field.FieldLabel for="llm-threads">Engine threads</Field.FieldLabel>
-				<Input
-					id="llm-threads"
-					data-testid="llm-threads"
-					type="number"
-					min="1"
-					max={threadsMax}
-					class="h-7 w-16 text-right"
-					disabled={!threadsAvailable}
-					value={String(draft.engine.threads)}
-					onchange={updateThreads}
-				/>
-			</Field.Field>
-			<Field.FieldDescription>
-				The active analysis is reused when it already matches the position. Otherwise the engine
-				runs with these settings.
-			</Field.FieldDescription>
 
 			<Field.Separator />
 

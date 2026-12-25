@@ -77,6 +77,16 @@ export class PhysicalBoard {
 		return moves;
 	}
 
+	get allFens(): string[] {
+		const fens: string[] = [];
+		const visit = (node: typeof this.tree.root) => {
+			fens.push(node.fen);
+			for (const child of node.children) visit(child);
+		};
+		visit(this.tree.root);
+		return fens;
+	}
+
 	get lastMove() {
 		return this.tree.current.move;
 	}

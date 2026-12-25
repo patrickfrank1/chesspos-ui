@@ -56,6 +56,8 @@ export function toolLabel(name: string): string {
 			return 'Virtual board';
 		case 'render_board':
 			return 'Board';
+		case 'request_analysis_settings':
+			return 'Settings request';
 		default:
 			return name;
 	}

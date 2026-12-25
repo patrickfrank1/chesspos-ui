@@ -76,8 +76,8 @@ describeFeature(feature, ({ Scenario }) => {
 			expect(settings.model).toBe(model);
 		});
 
-		And('the engine depth is {int}', (_ctx, depth: number) => {
-			expect(settings.engine.depth).toBe(depth);
+		And('the settings have no engine override', () => {
+			expect('engine' in settings).toBe(false);
 		});
 
 		And('the system prompt is not empty', () => {
@@ -85,8 +85,8 @@ describeFeature(feature, ({ Scenario }) => {
 		});
 	});
 
-	Scenario('Normalize hand-edited settings', ({ Given, When, Then, And }) => {
-		Given('saved LLM settings with an unknown provider and depth 900', () => {
+	Scenario('Ignore legacy engine settings', ({ Given, When, Then, And }) => {
+		Given('saved LLM settings with an unknown provider and legacy engine settings', () => {
 			storage = memoryStorage(
 				JSON.stringify({ provider: 'nope', engine: { depth: 900, multipv: 99, hash: 999 } })
 			);
@@ -100,8 +100,8 @@ describeFeature(feature, ({ Scenario }) => {
 			expect(settings.provider).toBe(provider);
 		});
 
-		And('the engine depth is {int}', (_ctx, depth: number) => {
-			expect(settings.engine.depth).toBe(depth);
+		And('the settings have no engine override', () => {
+			expect('engine' in settings).toBe(false);
 		});
 	});
 

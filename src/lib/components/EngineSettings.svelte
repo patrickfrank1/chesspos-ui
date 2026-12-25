@@ -19,12 +19,18 @@
 		settings: AnalysisSettings;
 		threadsAvailable: boolean;
 		threadsMax: number;
+		open?: boolean;
 		onchange: (settings: AnalysisSettings) => void;
 	}
 
-	let { settings, threadsAvailable, threadsMax, onchange }: Props = $props();
+	let {
+		settings,
+		threadsAvailable,
+		threadsMax,
+		open = $bindable(false),
+		onchange
+	}: Props = $props();
 
-	let open = $state(false);
 	let draft = $state<AnalysisSettings>({ ...DEFAULT_SETTINGS });
 
 	$effect(() => {

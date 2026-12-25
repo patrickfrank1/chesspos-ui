@@ -1,7 +1,7 @@
 import type { EngineClient, SearchSettings } from '../engine/client.svelte.js';
 import { isPreviewValid, type PvLine, type PreviewState } from '../engine/preview.js';
 import type { AnalysisSettings } from '../engine/settings.js';
-import type { AnalysisCache, AnalysisRequest } from '../llm/analysis-cache.js';
+import type { AnalysisRequest, AnalysisResultCache } from '../llm/analysis-cache.js';
 import type { EngineContext } from '../llm/context.js';
 import type { PhysicalBoard } from './physical-board.svelte.js';
 
@@ -13,7 +13,7 @@ export function analysisRequestFor(
 	return {
 		engine: client?.engine.id ?? settings.engine,
 		network: client?.network ?? settings.network,
-		depth: settings.depth,
+		depth: settings.infinite ? Infinity : settings.depth,
 		multipv: settings.multipv,
 		hash: settings.hash,
 		threads: settings.threads
@@ -54,7 +54,7 @@ export function engineContextFor(
 	fen: string,
 	client: EngineClient | null,
 	request: AnalysisRequest,
-	cache: AnalysisCache
+	cache: AnalysisResultCache
 ): EngineContext | null {
 	return engineSnapshotFromClient(fen, client) ?? cache.get(fen, request);
 }

@@ -30,6 +30,25 @@ Feature: Chess LLM tools
     When the analysis tool is called for the cached FEN
     Then the tool result contains "Line 1"
     And the analysis summary includes "Stockfish"
+    And the engine was not called
+
+  Scenario: Use the configured analysis settings for a tool request
+    Given a chess tool executor with analysis settings depth 12 and 2 lines
+    When the analysis tool is called for "7k/8/8/8/8/8/8/7K w - - 0 1" with engine overrides
+    Then the tool result contains "Line 1"
+    And the engine request used engine "lite", depth 12 and 2 lines
+
+  Scenario: Record a coach analysis on the physical board
+    Given a chess tool executor for board "board-1" with the current position "7k/8/8/8/8/8/8/7K w - - 0 1"
+    When the analysis tool is called for "7k/8/8/8/8/8/8/7K w - - 0 1"
+    Then the tool result contains "Line 1"
+    And board "board-1" has a coach analysis record for "7k/8/8/8/8/8/8/7K w - - 0 1"
+
+  Scenario: Request a change to the Analysis settings
+    Given a chess tool executor with a settings request listener
+    When the settings request tool asks for 3 lines because "I need more candidate moves"
+    Then the tool result contains "settings were not changed"
+    And the captured settings request asks for 3 lines
 
   Scenario: Build a hypothetical position with moves
     Given a chess tool executor

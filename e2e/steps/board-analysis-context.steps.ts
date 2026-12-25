@@ -25,3 +25,7 @@ Then('the setup chat notice is visible', async ({ page }) => {
 When('I switch back to play mode', async ({ page }) => {
 	await page.getByTestId('mode-play').click();
 });
+
+Then('the analysis source is {string}', async ({ page }, source: string) => {
+	await expect(page.getByTestId('analysis-source')).toHaveText(source);
+});

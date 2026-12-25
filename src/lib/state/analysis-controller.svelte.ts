@@ -1,22 +1,34 @@
 import type { EngineClient } from '../engine/client.svelte.js';
 import type { AnalysisSettings } from '../engine/settings.js';
-import type { AnalysisCache } from '../llm/analysis-cache.js';
+import {
+	analysisCacheKey,
+	type AnalysisRequest,
+	type AnalysisResultCache
+} from '../llm/analysis-cache.js';
 import type { PhysicalBoard } from './physical-board.svelte.js';
-import { analysisRequestFor, searchSettingsFor } from './board-analysis.js';
+import { analysisRequestFor } from './board-analysis.js';
+
+export interface AnalysisEngineDriver {
+	getClient(): EngineClient | null;
+	startLive(fen: string, request: AnalysisRequest): void;
+	stopLive(): void;
+	pause(): void;
+	resume(): void;
+}
 
 export interface AnalysisControllerOptions {
-	getClient: () => EngineClient | null;
+	getEngine: () => AnalysisEngineDriver | null;
 	getBoard: () => PhysicalBoard;
 	getRightTab: () => string;
 	getSettings: () => AnalysisSettings;
-	cache: AnalysisCache;
+	cache: AnalysisResultCache;
 }
 
 /**
- * Drives the shared engine client for the active physical board. The Analysis
- * tab owns a live search using the configured Analysis settings; the coach can
- * ensure that same configured analysis exists without changing its settings.
- * Setup mode pauses the engine instead of analysing the draft position.
+ * Drives the shared engine for the active physical board. The Analysis tab owns
+ * a live search using the configured Analysis settings; the coach can ensure
+ * that same configured analysis exists without changing its settings. Setup
+ * mode pauses the engine instead of analysing the draft position.
  */
 export class AnalysisController {
 	private readonly options: AnalysisControllerOptions;
@@ -29,7 +41,9 @@ export class AnalysisController {
 	}
 
 	sync(): void {
-		const client = this.options.getClient();
+		const engine = this.options.getEngine();
+		if (!engine) return;
+		const client = engine.getClient();
 		if (!client || client.status !== 'ready') return;
 
 		const board = this.options.getBoard();
@@ -38,28 +52,29 @@ export class AnalysisController {
 
 		if (board.mode !== 'play') {
 			this.wasAnalysing = false;
-			if (client.search === 'searching') client.pause();
+			engine.stopLive();
 			return;
 		}
 
 		if (rightTab === 'explanations') {
 			this.wasAnalysing = false;
-			if (settings.infinite && client.search === 'searching') client.pause();
+			if (settings.infinite) engine.stopLive();
 			return;
 		}
 
 		if (rightTab !== 'analysis') {
 			this.wasAnalysing = false;
-			if (client.search === 'searching') client.pause();
+			engine.stopLive();
 			return;
 		}
 
 		if (!this.wasAnalysing) {
 			this.wasAnalysing = true;
-			if (client.search === 'paused') client.resume();
+			if (client.search === 'paused') engine.resume();
 		}
 
-		const key = this.searchKey(client, board.fen, settings);
+		const request = analysisRequestFor(client, settings);
+		const key = analysisCacheKey(board.fen, request);
 		if (
 			!this.applied ||
 			this.applied.client !== client ||
@@ -67,7 +82,11 @@ export class AnalysisController {
 			this.applied.key !== key
 		) {
 			this.applied = { client, fen: board.fen, key };
-			client.analyse(board.fen, searchSettingsFor(settings));
+			if (this.options.cache.get(board.fen, request)) {
+				engine.stopLive();
+				return;
+			}
+			engine.startLive(board.fen, request);
 		}
 	}
 
@@ -76,8 +95,9 @@ export class AnalysisController {
 	 * existing or running one through the shared snapshot instead.
 	 */
 	ensureAnalysis(): void {
-		const client = this.options.getClient();
-		if (!client || client.status !== 'ready') return;
+		const engine = this.options.getEngine();
+		const client = engine?.getClient();
+		if (!engine || !client || client.status !== 'ready') return;
 
 		const board = this.options.getBoard();
 		if (board.mode !== 'play') return;
@@ -93,27 +113,15 @@ export class AnalysisController {
 		const request = analysisRequestFor(client, settings);
 		if (this.options.cache.get(board.fen, request)) return;
 
-		const key = this.searchKey(client, board.fen, settings);
+		const key = analysisCacheKey(board.fen, request);
 		if (this.ensuredKey === key) return;
 		this.ensuredKey = key;
 		this.applied = { client, fen: board.fen, key };
-		client.analyse(board.fen, searchSettingsFor(settings));
+		engine.startLive(board.fen, request);
 	}
 
 	noteLlmAnalysis(): void {
 		this.applied = null;
 		this.ensuredKey = '';
-	}
-
-	private searchKey(client: EngineClient, fen: string, settings: AnalysisSettings): string {
-		return [
-			client.engine.id,
-			client.network,
-			fen,
-			settings.infinite ? 'infinite' : settings.depth,
-			settings.multipv,
-			settings.hash,
-			settings.threads
-		].join('|');
 	}
 }

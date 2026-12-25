@@ -1,11 +1,13 @@
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
 import { expect } from 'vitest';
-import type { EngineClient } from '../lib/engine/client.svelte.js';
 import { DEFAULT_LC0_NETWORK } from '../lib/engine/lc0.js';
-import { AnalysisCache } from '../lib/llm/analysis-cache.js';
+import { DEFAULT_SETTINGS, type AnalysisSettings } from '../lib/engine/settings.js';
+import type { AnalysisRequest } from '../lib/llm/analysis-cache.js';
 import type { EngineContext } from '../lib/llm/context.js';
-import { DEFAULT_LLM_SETTINGS } from '../lib/llm/settings.js';
+import { analysisRequestFor } from '../lib/state/board-analysis.js';
+import { AnalysisStore } from '../lib/state/analysis-store.svelte.js';
 import { ChessToolExecutor } from '../lib/llm/tool-executor.svelte.js';
+import type { EngineService } from '../lib/engine/engine-service.svelte.js';
 
 const feature = await loadFeature('./llm-tools.feature');
 
@@ -34,14 +36,47 @@ describeFeature(feature, ({ Scenario }) => {
 	let result: unknown;
 	let error: unknown;
 
-	const makeExecutor = (client: EngineClient | null = null, cache?: AnalysisCache) =>
-		new ChessToolExecutor({
-			getClient: () => client,
-			getSettings: () => DEFAULT_LLM_SETTINGS,
+	let requests: AnalysisRequest[] = [];
+	let settings: AnalysisSettings = { ...DEFAULT_SETTINGS };
+	let engineCalled = false;
+	let currentFen = CURRENT_FEN;
+	let boardId = 'board-1';
+	let physicalFens = [CURRENT_FEN, BOARD_FEN];
+
+	const fakeEngine = (result: EngineContext = snapshot()) =>
+		({
+			analyse: (_fen: string, request: AnalysisRequest) => {
+				engineCalled = true;
+				requests.push(request);
+				return Promise.resolve(result);
+			}
+		}) as unknown as EngineService;
+
+	const makeExecutor = (
+		options: {
+			result?: EngineContext;
+			store?: AnalysisStore;
+			settings?: AnalysisSettings;
+			onSettingsRequest?: (request: {
+				reason: string;
+				requested: { depth?: number; multipv?: number; hash?: number; threads?: number };
+			}) => void;
+		} = {}
+	) => {
+		requests = [];
+		engineCalled = false;
+		settings = options.settings ?? { ...DEFAULT_SETTINGS };
+		return new ChessToolExecutor({
+			getEngine: () => fakeEngine(options.result ?? snapshot()),
+			getAnalysisSettings: () => settings,
 			getKnownFens: () => [CURRENT_FEN, BOARD_FEN],
-			getCurrentFen: () => CURRENT_FEN,
-			cache
+			getCurrentFen: () => currentFen,
+			getPhysicalFens: () => physicalFens,
+			getBoardId: () => boardId,
+			onSettingsRequest: options.onSettingsRequest,
+			cache: options.store
 		});
+	};
 
 	Scenario('Summarise motifs for a FEN', ({ Given, When, Then, And }) => {
 		Given('a chess tool executor', () => {
@@ -118,15 +153,7 @@ describeFeature(feature, ({ Scenario }) => {
 
 	Scenario('Reuse the current engine analysis', ({ Given, When, Then, And }) => {
 		Given('a chess tool executor with a current analysis', () => {
-			const client = {
-				fen: BOARD_FEN,
-				lines: snapshot().lines,
-				raw: snapshot().raw,
-				name: 'Stockfish 19',
-				engine: { name: 'Stockfish 19' },
-				search: 'idle'
-			} as unknown as EngineClient;
-			executor = makeExecutor(client);
+			executor = makeExecutor();
 		});
 
 		When('the analysis tool is called for the current FEN', async () => {
@@ -144,17 +171,20 @@ describeFeature(feature, ({ Scenario }) => {
 
 	Scenario('Reuse a cached analysis for a follow-up', ({ Given, When, Then, And }) => {
 		Given('a chess tool executor with a cached analysis', () => {
-			const cache = new AnalysisCache();
+			const cache = new AnalysisStore();
 			cache.set(
 				BOARD_FEN,
 				{
 					engine: 'lite',
 					network: DEFAULT_LC0_NETWORK,
-					...DEFAULT_LLM_SETTINGS.engine
+					depth: 12,
+					multipv: 1,
+					hash: 64,
+					threads: 1
 				},
 				snapshot()
 			);
-			executor = makeExecutor(null, cache);
+			executor = makeExecutor({ store: cache });
 		});
 
 		When('the analysis tool is called for the cached FEN', async () => {
@@ -167,6 +197,116 @@ describeFeature(feature, ({ Scenario }) => {
 
 		And('the analysis summary includes {string}', (_ctx, text: string) => {
 			expect(result as string).toContain(text);
+		});
+
+		And('the engine was not called', () => {
+			expect(engineCalled).toBe(false);
+		});
+	});
+
+	Scenario(
+		'Use the configured analysis settings for a tool request',
+		({ Given, When, Then, And }) => {
+			Given(
+				'a chess tool executor with analysis settings depth {int} and {int} lines',
+				(_ctx, depth: number, lines: number) => {
+					executor = makeExecutor({
+						settings: { ...DEFAULT_SETTINGS, depth, multipv: lines }
+					});
+				}
+			);
+
+			When(
+				'the analysis tool is called for {string} with engine overrides',
+				async (_ctx, fen: string) => {
+					result = await executor.execute('analyse_position', {
+						fen,
+						engine: 'full',
+						depth: 24,
+						multipv: 5
+					});
+				}
+			);
+
+			Then('the tool result contains {string}', (_ctx, text: string) => {
+				expect(result as string).toContain(text);
+			});
+
+			And(
+				'the engine request used engine {string}, depth {int} and {int} lines',
+				(_ctx, engine: string, depth: number, lines: number) => {
+					expect(requests).toHaveLength(1);
+					expect(requests[0].engine).toBe(engine);
+					expect(requests[0].depth).toBe(depth);
+					expect(requests[0].multipv).toBe(lines);
+				}
+			);
+		}
+	);
+
+	Scenario('Record a coach analysis on the physical board', ({ Given, When, Then, And }) => {
+		let store: AnalysisStore;
+
+		Given(
+			'a chess tool executor for board {string} with the current position {string}',
+			(_ctx, id: string, fen: string) => {
+				store = new AnalysisStore();
+				boardId = id;
+				currentFen = fen;
+				physicalFens = [fen];
+				executor = makeExecutor({ store });
+			}
+		);
+
+		When('the analysis tool is called for {string}', async (_ctx, fen: string) => {
+			result = await executor.execute('analyse_position', { fen });
+		});
+
+		Then('the tool result contains {string}', (_ctx, text: string) => {
+			expect(result as string).toContain(text);
+		});
+
+		And(
+			'board {string} has a coach analysis record for {string}',
+			(_ctx, id: string, fen: string) => {
+				const request = analysisRequestFor(null, settings);
+				const record = store.getPhysical(id, fen, request);
+				expect(record?.source).toBe('coach');
+			}
+		);
+	});
+
+	Scenario('Request a change to the Analysis settings', ({ Given, When, Then, And }) => {
+		let captured: {
+			reason: string;
+			requested: { depth?: number; multipv?: number; hash?: number; threads?: number };
+		} | null = null;
+
+		Given('a chess tool executor with a settings request listener', () => {
+			executor = makeExecutor({
+				onSettingsRequest: (request) => {
+					captured = request;
+				}
+			});
+		});
+
+		When(
+			'the settings request tool asks for {int} lines because {string}',
+			async (_ctx, lines: number, reason: string) => {
+				result = await executor.execute('request_analysis_settings', {
+					reason,
+					multipv: lines
+				});
+			}
+		);
+
+		Then('the tool result contains {string}', (_ctx, text: string) => {
+			expect(result as string).toContain(text);
+		});
+
+		And('the captured settings request asks for {int} lines', (_ctx, lines: number) => {
+			expect(captured?.requested.multipv).toBe(lines);
+			expect(captured?.reason).toBe('I need more candidate moves');
 		});
 	});
 
