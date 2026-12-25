@@ -75,6 +75,14 @@ with the cross-origin isolation headers which lc0 needs.
 The ONNX Runtime Web bundle itself is loaded from the jsDelivr CDN by the
 `lczero-wasm` engine (version 1.31.1). It is not part of this repository.
 
+## Browser cache
+
+Stockfish/Lc0 WebAssembly binaries, Leela networks and ONNX models are stored
+in the browser's Cache Storage (`chesspos-engines-v1`) after the first download.
+Reloads and later visits reuse the cached bytes instead of fetching them again.
+Bump `ENGINE_CACHE_NAME` in `src/lib/engine/engine-cache.js` when regenerating
+the static Leela assets, whose URLs do not change between builds.
+
 ## Licensing
 
 The engine is GPL-3.0-or-later and is redistributed as part of the

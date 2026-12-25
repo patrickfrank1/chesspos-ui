@@ -1,4 +1,6 @@
+import engineCacheSource from './engine-cache.js?raw';
 import lc0WorkerSource from './lc0-worker.js?raw';
+import onnxWorkerWrapperSource from './onnx-worker.js?raw';
 import lc0EngineSource from 'lczero-wasm/engine.js?raw';
 import lc0ModuleSource from 'lczero-wasm/lc0-engine.js?raw';
 import onnxWorkerSource from 'lczero-wasm/onnx-worker.mjs?raw';
@@ -20,9 +22,11 @@ export const ENGINE_SOURCES: Record<EngineId, Record<EngineVariant, string>> = {
 
 const LC0_SOURCES: Record<string, string> = {
 	'lc0-worker.js': lc0WorkerSource,
+	'engine-cache.js': engineCacheSource,
 	'engine.js': lc0EngineSource,
 	'lc0-engine.js': lc0ModuleSource,
-	'onnx-worker.mjs': onnxWorkerSource
+	'onnx-worker.mjs': onnxWorkerWrapperSource,
+	'lc0-onnx-worker.mjs': onnxWorkerSource
 };
 
 export function engineSource(

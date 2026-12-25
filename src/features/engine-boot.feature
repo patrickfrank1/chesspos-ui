@@ -11,3 +11,13 @@ Feature: Engine boot
     When the workspace has rendered
     Then the analysis shows a principal variation
     And the engine is "Stockfish 19 Lite"
+
+  Scenario: Reuse the downloaded engine after reloading
+    Given the home page is open with tracked engine downloads
+    When the workspace has rendered
+    Then the analysis shows a principal variation
+    And the engine was downloaded once
+    When I reload the engine page
+    And the workspace has rendered
+    Then the analysis shows a principal variation
+    And the engine was downloaded once

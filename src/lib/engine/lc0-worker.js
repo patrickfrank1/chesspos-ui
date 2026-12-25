@@ -7,6 +7,10 @@
 // Messages from the page: first `{type: 'init', wasm, network?, onnx}`, then
 // plain UCI command strings. Output is posted back as UCI strings.
 
+import { installFetchCache } from './engine-cache.js';
+
+installFetchCache(self);
+
 const pending = [];
 let engine = null;
 
