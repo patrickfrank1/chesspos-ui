@@ -9,10 +9,18 @@ import { AnalysisStore } from '#lib/state/analysis-store.svelte.js';
 import type { CoachConversation } from '#lib/state/coach-conversation.svelte.js';
 import type { VirtualBoard, VirtualBoardParent } from '#lib/state/virtual-board.svelte.js';
 import {
+	SearchStore,
+	UNAVAILABLE_SEARCH_SERVICE,
+	type PositionSearchMatch,
+	type PositionSearchOptions,
+	type PositionSearchService
+} from '#lib/state/search-store.svelte.js';
+import {
 	analysePositionSchema,
 	getMotifsSchema,
 	renderBoardSchema,
 	requestAnalysisSettingsSchema,
+	searchPositionSchema,
 	virtualBoardSchema
 } from './chess-tools.js';
 import type { RequestedAnalysisSettings } from './settings-request.js';
@@ -101,6 +109,8 @@ export interface ChessToolExecutorOptions {
 	getPhysicalFens?: () => string[];
 	getBoardId?: () => string;
 	getConversation?: () => CoachConversation | null;
+	getSearchService?: () => PositionSearchService | null;
+	searchStore?: SearchStore;
 	onSettingsRequest?: (request: { reason: string; requested: RequestedAnalysisSettings }) => void;
 	cache?: AnalysisStore;
 }
@@ -119,11 +129,14 @@ export class ChessToolExecutor {
 	private readonly getPhysicalFens: () => string[];
 	private readonly getBoardId: () => string;
 	private readonly getConversation: () => CoachConversation | null;
+	private readonly getSearchService: () => PositionSearchService | null;
+	private readonly searchStore: SearchStore;
 	private readonly onSettingsRequest?: (request: {
 		reason: string;
 		requested: RequestedAnalysisSettings;
 	}) => void;
 	private readonly knownFens = new SvelteSet<string>();
+	private generation = 0;
 
 	constructor(options: ChessToolExecutorOptions) {
 		this.getEngine = options.getEngine;
@@ -133,6 +146,8 @@ export class ChessToolExecutor {
 		this.getPhysicalFens = options.getPhysicalFens ?? (() => [this.getCurrentFen()]);
 		this.getBoardId = options.getBoardId ?? (() => 'board-1');
 		this.getConversation = options.getConversation ?? (() => null);
+		this.getSearchService = options.getSearchService ?? (() => null);
+		this.searchStore = options.searchStore ?? new SearchStore();
 		this.onSettingsRequest = options.onSettingsRequest;
 		this.cache = options.cache ?? new AnalysisStore();
 	}
@@ -166,6 +181,10 @@ export class ChessToolExecutor {
 				const { fen } = getMotifsSchema.parse(input);
 				return this.motifSummary(fen);
 			}
+			case 'search_position': {
+				const args = searchPositionSchema.parse(input);
+				return this.searchPosition(args);
+			}
 			case 'analyse_position': {
 				const args = analysePositionSchema.parse(input);
 				return this.analyse(args);
@@ -187,6 +206,47 @@ export class ChessToolExecutor {
 		}
 	}
 
+	private async searchPosition(
+		args: ReturnType<typeof searchPositionSchema.parse>
+	): Promise<string> {
+		let board: VirtualBoard | null = null;
+		let fen: string;
+		if (args.boardId !== undefined) {
+			const conversation = this.getConversation();
+			board = conversation?.getVirtualBoard(args.boardId) ?? null;
+			if (!board) throw new Error(`Unknown virtual board: ${args.boardId}`);
+			fen = board.currentFen;
+		} else {
+			fen = args.fen?.trim() ?? '';
+			if (!fen) throw new Error('Pass either a fen or a virtual board boardId.');
+		}
+		assertFen(fen);
+		this.rememberFen(fen);
+
+		const options: PositionSearchOptions = args.limit !== undefined ? { limit: args.limit } : {};
+		const service = this.getSearchService() ?? UNAVAILABLE_SEARCH_SERVICE;
+		const matches = await service.search(fen, options);
+
+		if (board) {
+			this.getConversation()?.recordVirtualSearch(board.id, fen, options, matches);
+		} else if (this.getPhysicalFens().includes(fen)) {
+			this.searchStore.recordPhysical(this.getBoardId(), fen, options, matches);
+		}
+
+		return this.searchSummary(fen, matches);
+	}
+
+	private searchSummary(fen: string, matches: PositionSearchMatch[]): string {
+		const count = `${matches.length} ${matches.length === 1 ? 'match' : 'matches'}`;
+		return [
+			`Position search for ${fen}`,
+			count,
+			...matches.map(
+				(match) => `- ${match.fen}${match.score !== undefined ? ` (score ${match.score})` : ''}`
+			)
+		].join('\n');
+	}
+
 	private async analyse(args: ReturnType<typeof analysePositionSchema.parse>): Promise<string> {
 		if (args.boardId !== undefined) {
 			return this.analyseVirtualBoard(args);
@@ -206,7 +266,9 @@ export class ChessToolExecutor {
 
 		const engine = this.getEngine();
 		if (!engine) throw new Error('The analysis engine is not available.');
+		const generation = this.generation;
 		const snapshot = await engine.analyse(fen, request);
+		if (generation !== this.generation) throw new Error('The tool analysis was stopped.');
 		this.recordIfPhysical(fen, request, snapshot);
 		this.cache.set(fen, request, snapshot);
 		return this.engineSummary(snapshot, fen);
@@ -235,7 +297,9 @@ export class ChessToolExecutor {
 		if (!snapshot) {
 			const engine = this.getEngine();
 			if (!engine) throw new Error('The analysis engine is not available.');
+			const generation = this.generation;
 			snapshot = await engine.analyse(fen, request);
+			if (generation !== this.generation) throw new Error('The tool analysis was stopped.');
 			this.cache.set(fen, request, snapshot);
 		}
 		if (!board.getAnalysis(fen, request)) {
@@ -400,8 +464,7 @@ export class ChessToolExecutor {
 	}
 
 	stop(): void {
-		// Finite analyses are queued on the shared EngineService; there is no
-		// independent tool engine pool to stop here.
+		this.generation += 1;
 	}
 
 	dispose(): void {

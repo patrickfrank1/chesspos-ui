@@ -48,6 +48,18 @@ export const analysePositionSchema = z.object({
 		.describe('Virtual-board threads override. Ignored for physical positions.')
 });
 
+export const searchPositionSchema = z.object({
+	fen: z
+		.string()
+		.optional()
+		.describe('FEN of the position to search from. Omit when using a virtual board boardId.'),
+	boardId: z
+		.string()
+		.optional()
+		.describe('Virtual board id in this conversation whose current position should be searched.'),
+	limit: z.number().int().min(1).max(20).optional().describe('Maximum number of matches.')
+});
+
 export const getMotifsSchema = z.object({
 	fen: z.string().describe('The FEN whose motif features should be summarised.')
 });
@@ -180,6 +192,12 @@ export const analysePositionTool = tool({
 	inputSchema: analysePositionSchema
 });
 
+export const searchPositionTool = tool({
+	description:
+		'Search for positions similar to a physical or conversation virtual board position. The position-search backend is currently a placeholder and may report that search is not available yet.',
+	inputSchema: searchPositionSchema
+});
+
 export const getMotifsTool = tool({
 	description:
 		'Return the complete motif catalogue for any FEN: every motif with its unambiguous definition, description and value (including zero values), plus material, king safety, pawn structure, activity, space, tactics and strategic implications. Use this to inspect historical or hypothetical positions.',
@@ -207,6 +225,7 @@ export const requestAnalysisSettingsTool = tool({
 export const CHESS_TOOLS = {
 	analyse_position: analysePositionTool,
 	get_motifs: getMotifsTool,
+	search_position: searchPositionTool,
 	virtual_board: virtualBoardTool,
 	render_board: renderBoardTool,
 	request_analysis_settings: requestAnalysisSettingsTool

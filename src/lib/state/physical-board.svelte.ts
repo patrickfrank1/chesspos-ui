@@ -239,7 +239,13 @@ export class PhysicalBoard {
 		else this.startPlaying();
 	}
 
+	suspend(): void {
+		this.clearPreview();
+		this.conversation.stop();
+	}
+
 	dispose(): void {
+		this.conversation.dispose();
 		this.disposeConversation?.();
 	}
 }

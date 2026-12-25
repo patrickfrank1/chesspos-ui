@@ -37,6 +37,7 @@
 		engineSnapshotFromClient
 	} from '#lib/state/board-analysis.js';
 	import { AnalysisStore } from '#lib/state/analysis-store.svelte.js';
+	import { SearchStore } from '#lib/state/search-store.svelte.js';
 	import {
 		DEFAULT_SETTINGS,
 		loadSettings,
@@ -68,6 +69,7 @@
 		: ({ kind: 'default-game' } as const);
 
 	const analysisStore = new AnalysisStore();
+	const searchStore = new SearchStore();
 
 	let engineService = $state.raw<EngineService | null>(null);
 	let engine = $derived(engineService?.client ?? null);
@@ -89,6 +91,7 @@
 			getCurrentFen: () => board.fen,
 			getPhysicalFens: () => board.allFens,
 			getBoardId: () => board.id,
+			searchStore,
 			cache: analysisStore,
 			onSettingsRequest: (request) => chat.requestAnalysisSettings(request)
 		});

@@ -78,7 +78,7 @@ export class Workspace {
 		if (index === -1) return;
 
 		const board = this.boards[index];
-		board.clearPreview();
+		board.suspend();
 		const remaining = this.boards.filter((candidate) => candidate.id !== id);
 		this.rememberClosed(board);
 
