@@ -6,6 +6,8 @@ import { extractMotifRecord } from '#lib/motifs/index.js';
 import type { AnalysisRequest } from './analysis-cache.js';
 import { analysisRequestFor } from '#lib/state/board-analysis.js';
 import { AnalysisStore } from '#lib/state/analysis-store.svelte.js';
+import type { CoachConversation } from '#lib/state/coach-conversation.svelte.js';
+import type { VirtualBoard, VirtualBoardParent } from '#lib/state/virtual-board.svelte.js';
 import {
 	analysePositionSchema,
 	getMotifsSchema,
@@ -14,7 +16,7 @@ import {
 	virtualBoardSchema
 } from './chess-tools.js';
 import type { RequestedAnalysisSettings } from './settings-request.js';
-import { formatEngineSummary, formatMotifSummary } from './context.js';
+import { formatEngineSummary, formatMotifSummary, type EngineContext } from './context.js';
 
 function assertFen(fen: string): void {
 	try {
@@ -98,6 +100,7 @@ export interface ChessToolExecutorOptions {
 	getCurrentFen?: () => string;
 	getPhysicalFens?: () => string[];
 	getBoardId?: () => string;
+	getConversation?: () => CoachConversation | null;
 	onSettingsRequest?: (request: { reason: string; requested: RequestedAnalysisSettings }) => void;
 	cache?: AnalysisStore;
 }
@@ -115,6 +118,7 @@ export class ChessToolExecutor {
 	private readonly getCurrentFen: () => string;
 	private readonly getPhysicalFens: () => string[];
 	private readonly getBoardId: () => string;
+	private readonly getConversation: () => CoachConversation | null;
 	private readonly onSettingsRequest?: (request: {
 		reason: string;
 		requested: RequestedAnalysisSettings;
@@ -128,6 +132,7 @@ export class ChessToolExecutor {
 		this.getCurrentFen = options.getCurrentFen ?? (() => '');
 		this.getPhysicalFens = options.getPhysicalFens ?? (() => [this.getCurrentFen()]);
 		this.getBoardId = options.getBoardId ?? (() => 'board-1');
+		this.getConversation = options.getConversation ?? (() => null);
 		this.onSettingsRequest = options.onSettingsRequest;
 		this.cache = options.cache ?? new AnalysisStore();
 	}
@@ -150,7 +155,7 @@ export class ChessToolExecutor {
 		return `Motif summary for ${fen}\n\n${formatMotifSummary(extractMotifRecord(fen))}`;
 	}
 
-	engineSummary(snapshot: Parameters<typeof formatEngineSummary>[0], fen: string): string {
+	engineSummary(snapshot: EngineContext, fen: string): string {
 		const turn: 'w' | 'b' = fen.split(' ')[1] === 'b' ? 'b' : 'w';
 		return `Analysis for ${fen}\n\n${formatEngineSummary(snapshot, turn, { rawLimit: 12 })}`;
 	}
@@ -163,7 +168,7 @@ export class ChessToolExecutor {
 			}
 			case 'analyse_position': {
 				const args = analysePositionSchema.parse(input);
-				return this.analyse(args.fen);
+				return this.analyse(args);
 			}
 			case 'virtual_board': {
 				const args = virtualBoardSchema.parse(input);
@@ -182,7 +187,13 @@ export class ChessToolExecutor {
 		}
 	}
 
-	private async analyse(fen: string): Promise<string> {
+	private async analyse(args: ReturnType<typeof analysePositionSchema.parse>): Promise<string> {
+		if (args.boardId !== undefined) {
+			return this.analyseVirtualBoard(args);
+		}
+
+		const fen = args.fen?.trim();
+		if (!fen) throw new Error('Pass either a fen or a virtual board boardId.');
 		assertFen(fen);
 		this.rememberFen(fen);
 		const settings = this.getAnalysisSettings();
@@ -201,13 +212,41 @@ export class ChessToolExecutor {
 		return this.engineSummary(snapshot, fen);
 	}
 
-	private recordIfPhysical(
-		fen: string,
-		request: AnalysisRequest,
-		snapshot: Parameters<typeof formatEngineSummary>[0]
-	): void {
+	private async analyseVirtualBoard(
+		args: ReturnType<typeof analysePositionSchema.parse>
+	): Promise<string> {
+		const conversation = this.getConversation();
+		const board = conversation?.getVirtualBoard(args.boardId ?? '') ?? null;
+		if (!board) throw new Error(`Unknown virtual board: ${args.boardId}`);
+
+		const fen = board.currentFen;
+		assertFen(fen);
+		this.rememberFen(fen);
+		const base = analysisRequestFor(null, this.getAnalysisSettings());
+		const request: AnalysisRequest = {
+			...base,
+			...(args.depth !== undefined ? { depth: args.depth } : {}),
+			...(args.multipv !== undefined ? { multipv: args.multipv } : {}),
+			...(args.hash !== undefined ? { hash: args.hash } : {}),
+			...(args.threads !== undefined ? { threads: args.threads } : {})
+		};
+
+		let snapshot = board.getAnalysis(fen, request)?.snapshot ?? this.cache.get(fen, request);
+		if (!snapshot) {
+			const engine = this.getEngine();
+			if (!engine) throw new Error('The analysis engine is not available.');
+			snapshot = await engine.analyse(fen, request);
+			this.cache.set(fen, request, snapshot);
+		}
+		if (!board.getAnalysis(fen, request)) {
+			conversation?.recordVirtualAnalysis(board.id, fen, request, snapshot);
+		}
+
+		return `Analysis for virtual board ${board.id} (${fen})\n\n${formatEngineSummary(snapshot, fen.split(' ')[1] === 'b' ? 'b' : 'w', { rawLimit: 12 })}`;
+	}
+
+	private recordIfPhysical(fen: string, request: AnalysisRequest, snapshot: EngineContext): void {
 		if (!this.getPhysicalFens().includes(fen)) return;
-		if (!snapshot) return;
 		this.cache.recordPhysical(this.getBoardId(), fen, request, snapshot, 'coach');
 	}
 
@@ -228,14 +267,38 @@ export class ChessToolExecutor {
 	}
 
 	private virtualBoard(args: ReturnType<typeof virtualBoardSchema.parse>): string {
-		const startFen = args.fen?.trim() || this.getCurrentFen().trim();
-		if (!args.clear && !startFen) {
-			throw new Error('No position is available. Pass a FEN to the virtual board.');
+		const conversation = this.getConversation();
+		if (!conversation) {
+			throw new Error('No coach conversation is available for virtual boards.');
 		}
-		if (!args.clear) assertFen(startFen);
 
-		const chess = args.clear ? new Chess() : new Chess(startFen);
-		if (args.clear) chess.clear();
+		let board: VirtualBoard | null = null;
+		if (args.boardId !== undefined) {
+			board = conversation.getVirtualBoard(args.boardId);
+			if (!board) throw new Error(`Unknown virtual board: ${args.boardId}`);
+		}
+
+		let startFen: string | null = null;
+		let parent: VirtualBoardParent | null = board?.parent ?? null;
+		if (!args.clear) {
+			if (args.fen?.trim()) {
+				startFen = args.fen.trim();
+				assertFen(startFen);
+			} else if (board) {
+				startFen = board.currentFen;
+				assertFen(startFen);
+			} else {
+				startFen = this.getCurrentFen().trim();
+				if (!startFen) {
+					throw new Error('No position is available. Pass a FEN to the virtual board.');
+				}
+				assertFen(startFen);
+				parent = { kind: 'physical', boardId: this.getBoardId(), fen: startFen };
+			}
+		}
+
+		const chess = startFen ? new Chess(startFen) : new Chess();
+		if (!startFen) chess.clear();
 		const edited = (args.pieces?.length ?? 0) > 0;
 
 		for (const entry of args.pieces ?? []) {
@@ -282,15 +345,22 @@ export class ChessToolExecutor {
 		const finalChess = new Chess(fen);
 		this.rememberFen(fen);
 
+		if (board) {
+			board.applyFen(fen);
+		} else {
+			board = conversation.createVirtualBoard({ fen, label: args.label, parent });
+		}
+
 		return [
-			'Virtual board',
+			`Virtual board ${board.id} (${board.label})`,
+			`Board id: ${board.id}`,
 			`FEN: ${fen}`,
 			`Status: ${positionStatus(finalChess)}`,
 			`Legal moves (SAN): ${finalChess.moves().join(' ') || '(none)'}`,
 			'',
 			asciiBoard(finalChess),
 			'',
-			'Use this exact FEN in analyse_position, get_motifs or render_board. Do not retype it from memory.'
+			`Use boardId "${board.id}" with analyse_position or virtual_board. Do not retype it from memory.`
 		].join('\n');
 	}
 

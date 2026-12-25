@@ -6,6 +6,8 @@ import type { AnalysisRequest } from '../lib/llm/analysis-cache.js';
 import type { EngineContext } from '../lib/llm/context.js';
 import { analysisRequestFor } from '../lib/state/board-analysis.js';
 import { AnalysisStore } from '../lib/state/analysis-store.svelte.js';
+import { CoachConversation } from '../lib/state/coach-conversation.svelte.js';
+import { ExplanationChat } from '../lib/llm/chat.svelte.js';
 import { ChessToolExecutor } from '../lib/llm/tool-executor.svelte.js';
 import type { EngineService } from '../lib/engine/engine-service.svelte.js';
 
@@ -42,6 +44,7 @@ describeFeature(feature, ({ Scenario }) => {
 	let currentFen = CURRENT_FEN;
 	let boardId = 'board-1';
 	let physicalFens = [CURRENT_FEN, BOARD_FEN];
+	let conversation: CoachConversation;
 
 	const fakeEngine = (result: EngineContext = snapshot()) =>
 		({
@@ -66,6 +69,7 @@ describeFeature(feature, ({ Scenario }) => {
 		requests = [];
 		engineCalled = false;
 		settings = options.settings ?? { ...DEFAULT_SETTINGS };
+		conversation = new CoachConversation(new ExplanationChat(() => Promise.resolve(null)));
 		return new ChessToolExecutor({
 			getEngine: () => fakeEngine(options.result ?? snapshot()),
 			getAnalysisSettings: () => settings,
@@ -73,6 +77,7 @@ describeFeature(feature, ({ Scenario }) => {
 			getCurrentFen: () => currentFen,
 			getPhysicalFens: () => physicalFens,
 			getBoardId: () => boardId,
+			getConversation: () => conversation,
 			onSettingsRequest: options.onSettingsRequest,
 			cache: options.store
 		});

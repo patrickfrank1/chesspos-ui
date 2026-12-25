@@ -53,6 +53,7 @@
 		type LlmSettings
 	} from '#lib/llm/settings.js';
 	import { ExplanationChat } from '#lib/llm/chat.svelte.js';
+	import { CoachConversation } from '#lib/state/coach-conversation.svelte.js';
 	import { ChessToolExecutor } from '#lib/llm/tool-executor.svelte.js';
 	import type { PhysicalBoard } from '#lib/state/physical-board.svelte.js';
 	import { Workspace } from '#lib/state/workspace.svelte.js';
@@ -80,9 +81,11 @@
 
 	function createBoardConversation(board: PhysicalBoard) {
 		let chat: ExplanationChat;
+		let conversation: CoachConversation;
 		const toolExecutor = new ChessToolExecutor({
 			getEngine: () => engineService,
 			getAnalysisSettings: () => settings,
+			getConversation: () => conversation,
 			getCurrentFen: () => board.fen,
 			getPhysicalFens: () => board.allFens,
 			getBoardId: () => board.id,
@@ -93,12 +96,13 @@
 			(name, input) => toolExecutor.execute(name, input),
 			() => toolExecutor.stop()
 		);
+		conversation = new CoachConversation(chat);
 		toolExecutor.setKnownFensProvider(() => [
 			board.fen,
 			...chat.positionHistory.map((entry) => entry.fen)
 		]);
 		return {
-			conversation: chat,
+			conversation,
 			dispose: () => toolExecutor.dispose()
 		};
 	}

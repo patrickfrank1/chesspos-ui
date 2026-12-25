@@ -2,7 +2,50 @@ import { tool } from 'ai';
 import { z } from 'zod';
 
 export const analysePositionSchema = z.object({
-	fen: z.string().describe('The FEN of the position to analyse.')
+	fen: z
+		.string()
+		.optional()
+		.describe('The FEN of the position to analyse. Omit when using a virtual board boardId.'),
+	boardId: z
+		.string()
+		.optional()
+		.describe(
+			"Virtual board id created in this conversation. Analyses the board's current position."
+		),
+	depth: z
+		.number()
+		.int()
+		.min(1)
+		.max(24)
+		.optional()
+		.describe(
+			'Virtual-board search depth override (capped at 24). Ignored for physical positions.'
+		),
+	multipv: z
+		.number()
+		.int()
+		.min(1)
+		.max(5)
+		.optional()
+		.describe('Virtual-board number of principal variations. Ignored for physical positions.'),
+	hash: z
+		.union([
+			z.literal(16),
+			z.literal(32),
+			z.literal(64),
+			z.literal(128),
+			z.literal(256),
+			z.literal(512)
+		])
+		.optional()
+		.describe('Virtual-board transposition table size in MB. Ignored for physical positions.'),
+	threads: z
+		.number()
+		.int()
+		.min(1)
+		.max(32)
+		.optional()
+		.describe('Virtual-board threads override. Ignored for physical positions.')
 });
 
 export const getMotifsSchema = z.object({
@@ -10,6 +53,13 @@ export const getMotifsSchema = z.object({
 });
 
 export const virtualBoardSchema = z.object({
+	boardId: z
+		.string()
+		.optional()
+		.describe(
+			'Existing virtual board id in this conversation to evolve. Omit to create a new virtual board.'
+		),
+	label: z.string().optional().describe('Optional short label when creating a new virtual board.'),
 	fen: z
 		.string()
 		.optional()
@@ -126,7 +176,7 @@ export const requestAnalysisSettingsSchema = z
 
 export const analysePositionTool = tool({
 	description:
-		'Analyse a chess position with the engine and settings configured in the Analysis tab. You cannot choose a different engine, depth, line count or other search parameters. Reuse the running or completed analysis for this FEN; if none exists, this tool starts one with the configured settings and records it on the physical board when applicable. Returns score, depth, principal variation and a concise raw UCI excerpt.',
+		'Analyse a physical/arbitrary position (pass fen) or a conversation virtual board (pass boardId). Always uses the engine/network configured in the Analysis tab. Physical-board analyses use the configured search settings and are recorded on that board; virtual-board analyses may override depth/multipv/hash/threads and are recorded on the virtual board. Reuses the running/completed analysis when possible. Returns score, depth, principal variation and a concise raw UCI excerpt.',
 	inputSchema: analysePositionSchema
 });
 
@@ -138,7 +188,7 @@ export const getMotifsTool = tool({
 
 export const virtualBoardTool = tool({
 	description:
-		'Manipulate a virtual chess board instead of constructing a FEN in your head. Start from a FEN (defaults to the current position), place or remove pieces, and play moves. Returns the exact resulting FEN, side to move, an ASCII board, the legal moves and the position status. Use this for every hypothetical, alternative line, or "what if" question, then pass the returned FEN verbatim to analyse_position, get_motifs or render_board.',
+		'Create or evolve a conversation-scoped virtual chess board instead of constructing a FEN in your head. Omit boardId to create a new virtual board from the current physical position (or fen), or pass boardId to play moves/edit an existing virtual board. Returns its conversation boardId, exact FEN, side to move, ASCII board, legal moves and position status. Pass boardId to analyse_position for virtual analysis, or the returned FEN to get_motifs/render_board.',
 	inputSchema: virtualBoardSchema
 });
 

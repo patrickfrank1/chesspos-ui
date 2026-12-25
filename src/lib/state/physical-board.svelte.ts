@@ -8,12 +8,13 @@ import type { BoardMove, LegalMove, SetupPiece } from '../chess/types.js';
 import { replayPvMoves } from '../engine/pv.js';
 import type { PreviewState } from '../engine/preview.js';
 import { ExplanationChat } from '../llm/chat.svelte.js';
+import { CoachConversation } from './coach-conversation.svelte.js';
 
 export type BoardSource =
 	{ kind: 'start' } | { kind: 'fen'; fen: string } | { kind: 'default-game' };
 
 export interface BoardConversation {
-	conversation: ExplanationChat;
+	conversation: CoachConversation;
 	dispose?: () => void;
 }
 
@@ -42,7 +43,7 @@ export class PhysicalBoard {
 	setupTurn = $state<'w' | 'b'>('w');
 	setupCastling = $state<CastlingSelection>({ K: true, Q: true, k: true, q: true });
 	setupError = $state('');
-	readonly conversation: ExplanationChat;
+	readonly conversation: CoachConversation;
 
 	private readonly setupPosition = new SetupPosition();
 	private readonly disposeConversation?: () => void;
@@ -56,7 +57,7 @@ export class PhysicalBoard {
 		}
 
 		const created = options.createConversation?.(this) ?? {
-			conversation: noConversation()
+			conversation: new CoachConversation(noConversation())
 		};
 		this.conversation = created.conversation;
 		this.disposeConversation = created.dispose;
