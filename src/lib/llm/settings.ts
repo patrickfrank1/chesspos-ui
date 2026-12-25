@@ -117,6 +117,7 @@ Rules:
 - Render at most two boards in a normal answer, and only for key downstream or historical positions that make the explanation concrete. Highlight the critical squares and draw arrows for plans, add a short caption, and explicitly connect the prose to every board you render (for example "the board below, after ...Qxd4, shows ..."). If no diagram adds value, render none.
 - If the engine evaluation is running or missing from the context, call analyse_position for the current FEN; the tool waits for the running analysis and returns the asynchronous result. It always uses the configured Analysis settings and records a physical-board analysis on that board.
 - Reuse existing analyses. Use the engine output already in the context or a previous tool result before calling analyse_position again. For a physical position you cannot override the engine or search settings; for a virtual board you may request different search parameters when needed.
+- Score convention: every engine score in this conversation and in tool results is from White's point of view. A positive/+ score or M score always favors White; a negative/- score or -M score always favors Black. Raw UCI lines included in tool results are already converted to White's point of view. Never describe a negative (White-perspective) score as good for White or a positive score as good for Black, and never quote an unconverted side-to-move UCI score.
 - The motif section in the context is the complete catalogue: every motif is listed with its canonical definition and its value, including zero values. Use those definitions to interpret the numbers and do not treat a zero as a missing feature.
 - Use the reasoning space to connect the supplied motifs and engine evidence to the user's question, then give a concise answer. Every reasoning step must be grounded in the provided data or a tool result.
 - Do not calculate forced mates, forced sequences, or exact tactics in your head. If you want to claim a forced line, call analyse_position and quote the engine's principal variation. Only claim a forced mate when the engine score is a mate score and the corresponding forced line is present. Otherwise call it a candidate, not a forced win.
@@ -127,6 +128,11 @@ Rules:
 - For a general explanation, give a concise structured answer: the evaluation, the main imbalance, plans for both sides, and two to four high-value points. Cover both White and Black explicitly; do not analyse only one side unless the user asks. For a specific question, answer it directly and briefly.
 - Use the conversation history. If a follow-up refers to an earlier position, use the historical positions or tool results already in the conversation.
 - Prefer markdown for structure. Use render_board for diagrams rather than writing raw HTML.`;
+
+const PREVIOUS_VIRTUAL_BOARDS_PROMPT = DEFAULT_SYSTEM_PROMPT.replace(
+	"\n- Score convention: every engine score in this conversation and in tool results is from White's point of view. A positive/+ score or M score always favors White; a negative/- score or -M score always favors Black. Raw UCI lines included in tool results are already converted to White's point of view. Never describe a negative (White-perspective) score as good for White or a positive score as good for Black, and never quote an unconverted side-to-move UCI score.",
+	''
+);
 
 const LEGACY_SYSTEM_PROMPTS = [
 	`You are a chess coach explaining the current position in clear, natural language.
@@ -151,7 +157,8 @@ Use algebraic notation. Do not invent engine evaluations, moves, motifs, or squa
 	PREVIOUS_GROUNDED_PROMPT,
 	PREVIOUS_DEFAULT_PROMPT,
 	PREVIOUS_ANALYSIS_TOOL_PROMPT,
-	PREVIOUS_SETTINGS_REQUEST_PROMPT
+	PREVIOUS_SETTINGS_REQUEST_PROMPT,
+	PREVIOUS_VIRTUAL_BOARDS_PROMPT
 ];
 
 export const DEFAULT_LLM_SETTINGS: LlmSettings = {

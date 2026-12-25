@@ -247,7 +247,12 @@
 				<dd class="tabular-nums" data-testid="analysis-depth">{best.depth}</dd>
 			</div>
 			<div class="flex items-baseline gap-1">
-				<dt class="text-muted-foreground text-xs">Eval</dt>
+				<dt
+					class="text-muted-foreground text-xs"
+					title="From White's point of view: + favors White, - favors Black"
+				>
+					Eval (White)
+				</dt>
 				<dd class="tabular-nums" data-testid="analysis-score">{scoreText}</dd>
 			</div>
 			<div class="flex items-baseline gap-1">
@@ -335,6 +340,9 @@
 			</ol>
 
 			{#if settings.raw}
+				<p class="text-muted-foreground shrink-0 text-xs">
+					Raw UCI output — engine scores are from the side to move.
+				</p>
 				<pre
 					bind:this={rawElement}
 					onscroll={followOutput}

@@ -19,6 +19,12 @@ Feature: UCI protocol
     When the score is shown from White's point of view
     Then it reads "-0.34"
 
+  Scenario: Convert a raw UCI line to White's point of view for Black to move
+    Given the UCI line "info depth 12 seldepth 18 multipv 1 score cp 34 wdl 500 400 100 pv e2e4 e7e5"
+    And it is Black to move
+    When the line is converted to White's point of view
+    Then the converted line is "info depth 12 seldepth 18 multipv 1 score cp -34 wdl 100 400 500 pv e2e4 e7e5"
+
   Scenario: Show a mate score from White's point of view
     Given a mate score of 3
     And it is White to move

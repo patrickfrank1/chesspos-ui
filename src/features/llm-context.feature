@@ -16,6 +16,13 @@ Feature: LLM position context
     And the formatted context includes the line "e2e4 e7e5"
     And the formatted context includes the raw output "< info depth 20 score cp 34 pv e2e4 e7e5"
 
+  Scenario: Convert a Black-to-move engine score to White's point of view
+    Given the Black-to-move position with an engine line score cp 34
+    When the position context is formatted
+    Then the formatted context includes the score "-0.34"
+    And the formatted context includes the raw output "< info depth 20 score cp -34 pv e2e4 e7e5"
+    And the formatted context says scores are from White's point of view
+
   Scenario: Format a move history from White
     Given the root FEN with White to move and move number 1
     When the move history is formatted from "e4 e5 Nf3"

@@ -1,5 +1,5 @@
 import type { AnalysisLine } from '../engine/client.svelte.js';
-import { formatScore, scoreFromWhite } from '../engine/uci.js';
+import { convertUciLineToWhite, formatScore, scoreFromWhite } from '../engine/uci.js';
 import { extractMotifRecord, type MotifRecord, type MotifRecordEntry } from '../motifs/index.js';
 
 export interface EngineContext {
@@ -134,7 +134,7 @@ export function formatMoveHistory(rootFen: string, moves: string[]): string {
 	return parts.join(' ');
 }
 
-function relevantRawLines(raw: string[], limit = 80): string[] {
+function relevantRawLines(raw: string[], turn: 'w' | 'b', limit = 80): string[] {
 	const filtered = raw.filter((line) => /^(< info|< bestmove|> go|> position)/.test(line.trim()));
 	const selected: string[] = [];
 	let size = 0;
@@ -144,7 +144,7 @@ function relevantRawLines(raw: string[], limit = 80): string[] {
 		selected.unshift(line);
 		size += line.length + 1;
 	}
-	return selected;
+	return selected.map((line) => convertUciLineToWhite(line, turn));
 }
 
 function toContextEngine(engine: EngineContext, turn: 'w' | 'b', rawLimit = 80): ContextEngine {
@@ -166,7 +166,7 @@ function toContextEngine(engine: EngineContext, turn: 'w' | 'b', rawLimit = 80):
 		status: engine.status,
 		depth: lines[0]?.depth ?? 0,
 		lines,
-		raw: relevantRawLines(engine.raw, rawLimit)
+		raw: relevantRawLines(engine.raw, turn, rawLimit)
 	};
 }
 
@@ -186,7 +186,7 @@ function formatContextEngineSummary(engine: ContextEngine | null): string {
 	}
 
 	const lines = [
-		'Engine evaluation:',
+		"Engine evaluation (all scores are from White's point of view; + favors White, - favors Black):",
 		`Engine: ${engine.name || 'unknown'}; status: ${engine.status}; reported depth: ${engine.depth}`
 	];
 	if (engine.lines.length === 0) {
@@ -204,7 +204,9 @@ function formatContextEngineSummary(engine: ContextEngine | null): string {
 		lines.push('The engine analysis was paused and may be partial.');
 	}
 	if (engine.raw.length > 0) {
-		lines.push('Raw engine output (most recent relevant lines):');
+		lines.push(
+			"Raw engine output (scores converted to White's point of view; + favors White, - favors Black):"
+		);
 		lines.push('```', ...engine.raw, '```');
 	}
 	return lines.join('\n');

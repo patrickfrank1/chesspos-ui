@@ -103,6 +103,49 @@ describeFeature(feature, ({ Scenario }) => {
 		});
 	});
 
+	Scenario(
+		"Convert a Black-to-move engine score to White's point of view",
+		({ Given, When, Then, And }) => {
+			Given('the Black-to-move position with an engine line score cp 34', () => {
+				context = buildPositionContext({
+					fen: BLACK_TO_MOVE_FEN,
+					rootFen: BLACK_TO_MOVE_FEN,
+					moves: [],
+					engine: {
+						name: 'Stockfish 17',
+						status: 'idle',
+						lines: [
+							{
+								multipv: 1,
+								depth: 20,
+								score: { kind: 'cp', value: 34 },
+								pv: ['e2e4', 'e7e5']
+							}
+						],
+						raw: ['< info depth 20 score cp 34 pv e2e4 e7e5', '< bestmove e2e4']
+					}
+				});
+			});
+
+			When('the position context is formatted', () => {
+				formatted = formatPositionContext(context);
+			});
+
+			Then('the formatted context includes the score {string}', (_ctx, score: string) => {
+				expect(formatted).toContain(score);
+			});
+
+			And('the formatted context includes the raw output {string}', (_ctx, raw: string) => {
+				expect(formatted).toContain(raw);
+			});
+
+			And("the formatted context says scores are from White's point of view", () => {
+				expect(formatted).toContain("White's point of view");
+				expect(formatted).toContain('+ favors White, - favors Black');
+			});
+		}
+	);
+
 	Scenario('Format a move history from White', ({ Given, When, Then }) => {
 		let rootFen = '';
 

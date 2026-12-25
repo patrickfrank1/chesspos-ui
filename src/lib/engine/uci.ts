@@ -153,6 +153,24 @@ export function scoreFromWhite(score: Score, turn: 'w' | 'b'): Score {
 }
 
 /**
+ * UCI info lines report `score cp`, `score mate` and `wdl` from the side to
+ * move. Convert a raw line to White's point of view so any score included in a
+ * conversation or tool result has the same sign convention as the formatted
+ * lines (+ favors White, - favors Black).
+ */
+export function convertUciLineToWhite(line: string, turn: 'w' | 'b'): string {
+	if (turn === 'w') return line;
+
+	return line
+		.replace(/\bscore (cp|mate) (-?\d+)/g, (_match, kind: string, value: string) => {
+			return `score ${kind} ${-Number(value)}`;
+		})
+		.replace(/\bwdl (\d+) (\d+) (\d+)\b/g, (_match, win: string, draw: string, loss: string) => {
+			return `wdl ${loss} ${draw} ${win}`;
+		});
+}
+
+/**
  * White's share of the evaluation bar, as a win probability. The logistic
  * scale is the one Lichess uses, which keeps small advantages visible without
  * letting a large score flatten the bar completely.

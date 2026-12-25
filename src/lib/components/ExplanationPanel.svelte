@@ -109,7 +109,7 @@
 		if (!topLine) return 'Waiting for an engine line…';
 		const turn: 'w' | 'b' = fen.split(' ')[1] === 'b' ? 'b' : 'w';
 		const score = topLine.score ? formatScore(scoreFromWhite(topLine.score, turn)) : 'no score';
-		return `${score} · depth ${topLine.depth} · ${topLine.pv.slice(0, 6).join(' ')}`;
+		return `${score} (White POV) · depth ${topLine.depth} · ${topLine.pv.slice(0, 6).join(' ')}`;
 	});
 	let engineStatusText = $derived.by(() => {
 		if (!client) return engineContext ? 'ready (cached)' : 'starting';

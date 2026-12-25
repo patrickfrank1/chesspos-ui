@@ -1,6 +1,7 @@
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
 import { expect } from 'vitest';
 import {
+	convertUciLineToWhite,
 	formatScore,
 	parseUciLine,
 	scoreFromWhite,
@@ -90,6 +91,31 @@ describeFeature(feature, ({ Scenario }) => {
 			expect(text).toBe(expected);
 		});
 	});
+
+	Scenario(
+		"Convert a raw UCI line to White's point of view for Black to move",
+		({ Given, When, Then, And }) => {
+			let line = '';
+			let turn: 'w' | 'b' = 'w';
+			let converted = '';
+
+			Given('the UCI line {string}', (_ctx, value: string) => {
+				line = value;
+			});
+
+			And('it is {word} to move', (_ctx, color: string) => {
+				turn = color === 'Black' ? 'b' : 'w';
+			});
+
+			When("the line is converted to White's point of view", () => {
+				converted = convertUciLineToWhite(line, turn);
+			});
+
+			Then('the converted line is {string}', (_ctx, expected: string) => {
+				expect(converted).toBe(expected);
+			});
+		}
+	);
 
 	Scenario("Show a mate score from White's point of view", ({ Given, When, Then, And }) => {
 		let score: Score;
