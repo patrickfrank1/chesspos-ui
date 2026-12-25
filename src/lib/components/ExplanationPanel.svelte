@@ -12,18 +12,22 @@
 	import { boardOutput, displayMessageSegments, toolLabel } from '#lib/llm/chat-parts.js';
 	import { downloadConversationHtml } from '#lib/llm/export-html.js';
 	import { formatScore, scoreFromWhite } from '#lib/engine/uci.js';
-	import { DEFAULT_LC0_NETWORK } from '#lib/engine/lc0.js';
-	import type { AnalysisCache, AnalysisRequest } from '#lib/llm/analysis-cache.js';
+	import type { AnalysisSettings } from '#lib/engine/settings.js';
+	import type { AnalysisCache } from '#lib/llm/analysis-cache.js';
 	import {
 		buildPositionContext,
 		formatMoveHistory,
 		formatMotifHighlights,
 		formatPositionContext,
-		type EngineContext,
 		type HistoricalPosition
 	} from '#lib/llm/context.js';
 	import { findLlmProvider } from '#lib/llm/providers.js';
 	import type { LlmSettings } from '#lib/llm/settings.js';
+	import {
+		analysisRequestFor,
+		engineContextFor,
+		engineSnapshotFromClient
+	} from '#lib/state/board-analysis.js';
 	import { extractMotifRecord, type MotifRecord } from '#lib/motifs/index.js';
 	import { cn } from '#lib/utils.js';
 	import type { Chat } from '@ai-sdk/svelte';
@@ -36,7 +40,9 @@
 		rootFen: string;
 		moves: string[];
 		active: boolean;
+		setupMode?: boolean;
 		settings: LlmSettings;
+		analysisSettings: AnalysisSettings;
 		apiKey: string;
 		positionHistory: HistoricalPosition[];
 		toolLimitReached: boolean;
@@ -48,6 +54,7 @@
 		onbeginturn: () => void;
 		onstop: () => void;
 		onanalysisrequested?: () => void;
+		onensureanalysis?: () => void;
 	}
 
 	let {
@@ -58,7 +65,9 @@
 		rootFen,
 		moves,
 		active,
+		setupMode = false,
 		settings,
+		analysisSettings,
 		apiKey,
 		positionHistory,
 		toolLimitReached,
@@ -69,42 +78,17 @@
 		onrememberposition,
 		onbeginturn,
 		onstop,
-		onanalysisrequested
+		onanalysisrequested,
+		onensureanalysis
 	}: Props = $props();
 
 	let input = $state('');
 	let messagesEnd: HTMLDivElement | null = $state(null);
-	let lastEngineRequest = $state('');
 
 	let provider = $derived(findLlmProvider(settings.provider));
 	let busy = $derived(chat.status === 'submitted' || chat.status === 'streaming');
-
-	function engineSnapshot(): EngineContext | null {
-		if (client && client.fen === fen && client.lines.length > 0) {
-			return {
-				name: client.name || client.engine.name,
-				status:
-					client.search === 'searching'
-						? 'searching'
-						: client.search === 'paused'
-							? 'paused'
-							: 'idle',
-				lines: client.lines,
-				raw: client.raw
-			};
-		}
-		return analysisCache.get(fen, analysisRequest());
-	}
-
-	function analysisRequest(): AnalysisRequest {
-		return {
-			engine: client?.engine.id ?? 'lite',
-			network: client?.network ?? DEFAULT_LC0_NETWORK,
-			...settings.engine
-		};
-	}
-
-	let engineContext = $derived(engineSnapshot());
+	let request = $derived(analysisRequestFor(client, analysisSettings));
+	let engineContext = $derived(engineContextFor(fen, client, request, analysisCache));
 
 	// Keep completed analyses so a follow-up about the same position does not
 	// start the engine again.
@@ -112,14 +96,10 @@
 		const current = client;
 		if (!current || current.fen !== fen) return;
 		if (current.search === 'searching' || current.lines.length === 0) return;
-		const request = analysisRequest();
-		const snapshot: EngineContext = {
-			name: current.name || current.engine.name,
-			status: current.search === 'paused' ? 'paused' : 'idle',
-			lines: [...current.lines],
-			raw: [...current.raw]
-		};
-		untrack(() => analysisCache.set(fen, request, snapshot));
+		const snapshot = engineSnapshotFromClient(fen, current);
+		if (!snapshot) return;
+		const cacheRequest = analysisRequestFor(current, analysisSettings);
+		untrack(() => analysisCache.set(fen, cacheRequest, snapshot));
 	});
 
 	let motifState = $derived.by<{ record: MotifRecord | null; error?: string }>(() => {
@@ -142,7 +122,7 @@
 		return `${score} · depth ${topLine.depth} · ${topLine.pv.slice(0, 6).join(' ')}`;
 	});
 	let engineStatusText = $derived.by(() => {
-		if (!client) return analysisCache.get(fen, analysisRequest()) ? 'ready (cached)' : 'starting';
+		if (!client) return engineContext ? 'ready (cached)' : 'starting';
 		if (client.status === 'error') return 'unavailable';
 		if (client.status === 'loading') return 'loading';
 		if (client.fen !== fen || client.lines.length === 0) {
@@ -158,37 +138,15 @@
 		'What is the best plan for the side to move?'
 	];
 
-	function engineRequestKey(): string {
-		if (!client) return '';
-		return `${client.engine.id}|${client.network}|${fen}|${settings.engine.depth}|${settings.engine.multipv}|${settings.engine.hash}|${settings.engine.threads}`;
-	}
-
-	/** Kick off an analysis if one is not already running or available. */
+	/** Ask the board controller to ensure the configured analysis exists. */
 	function startAnalysis(): void {
-		const current = client;
-		if (!current || current.status !== 'ready') return;
-		if (current.fen === fen && (current.lines.length > 0 || current.search === 'searching')) {
-			return;
-		}
-		// A completed analysis from an earlier question is still valid for this
-		// position and the same engine settings.
-		if (analysisCache.get(fen, analysisRequest())) return;
-
-		const requestKey = engineRequestKey();
-		if (lastEngineRequest === requestKey) return;
-		lastEngineRequest = requestKey;
-
+		if (setupMode) return;
 		onanalysisrequested?.();
-		current.analyse(fen, {
-			depth: settings.engine.depth,
-			multipv: settings.engine.multipv,
-			hash: settings.engine.hash,
-			threads: settings.engine.threads
-		});
+		onensureanalysis?.();
 	}
 
 	$effect(() => {
-		if (!active) return;
+		if (!active || setupMode) return;
 		startAnalysis();
 	});
 
@@ -204,7 +162,7 @@
 			fen,
 			rootFen,
 			moves,
-			engine: engineSnapshot(),
+			engine: engineContext,
 			history: positionHistory,
 			motifs: motifState.record,
 			motifError: motifState.error
@@ -222,7 +180,7 @@
 
 	async function send(text = input.trim()) {
 		const message = text.trim();
-		if (!message || busy) return;
+		if (!message || busy || setupMode) return;
 
 		const messageId = generateId();
 		chat.messages = [
@@ -338,6 +296,15 @@
 		</div>
 	</header>
 
+	{#if setupMode}
+		<p
+			class="text-muted-foreground shrink-0 rounded-lg border p-2 text-xs"
+			data-testid="explanation-setup-message"
+		>
+			Finish setup to ask the coach about this position.
+		</p>
+	{/if}
+
 	<div class="shrink-0 rounded-lg border p-2 text-xs" data-testid="explanation-context">
 		<div class="flex items-center justify-between gap-2">
 			<span class="font-medium">Engine context</span>
@@ -368,7 +335,12 @@
 				</p>
 				<div class="mt-1 flex flex-wrap justify-center gap-1">
 					{#each suggestions as suggestion (suggestion)}
-						<Button variant="outline" size="sm" onclick={() => void send(suggestion)}>
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={setupMode}
+							onclick={() => void send(suggestion)}
+						>
 							{suggestion}
 						</Button>
 					{/each}
@@ -461,10 +433,12 @@
 		<Textarea
 			data-testid="explanation-input"
 			class="max-h-40 min-h-16 flex-1 text-sm"
-			placeholder="Ask about the position…"
+			placeholder={setupMode
+				? 'Finish setup to ask about this position…'
+				: 'Ask about the position…'}
 			bind:value={input}
 			onkeydown={keydown}
-			disabled={busy}
+			disabled={busy || setupMode}
 		/>
 		{#if busy}
 			<Button
@@ -477,7 +451,12 @@
 				Stop
 			</Button>
 		{:else}
-			<Button type="submit" size="sm" data-testid="explanation-send" disabled={!input.trim()}>
+			<Button
+				type="submit"
+				size="sm"
+				data-testid="explanation-send"
+				disabled={!input.trim() || setupMode}
+			>
 				Send
 			</Button>
 		{/if}

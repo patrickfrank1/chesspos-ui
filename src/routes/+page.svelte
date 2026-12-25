@@ -25,12 +25,13 @@
 	import { EngineClient } from '#lib/engine/client.svelte.js';
 	import { findEngine } from '#lib/engine/engines.js';
 	import {
-		isPreviewValid,
 		previewPosition,
 		startPreview,
 		stepPreview,
 		type PreviewState
 	} from '#lib/engine/preview.js';
+	import { AnalysisController } from '#lib/state/analysis-controller.svelte.js';
+	import { activePreviewFor } from '#lib/state/board-analysis.js';
 	import {
 		DEFAULT_SETTINGS,
 		loadSettings,
@@ -99,6 +100,13 @@
 		initial: initialSource,
 		conversationFactory: createBoardConversation
 	});
+	const analysisController = new AnalysisController({
+		getClient: () => engine,
+		getBoard: () => workspace.activeBoard,
+		getRightTab: () => rightTab,
+		getSettings: () => settings,
+		cache: analysisCache
+	});
 	let activeBoard = $derived(workspace.activeBoard);
 
 	onMount(() => {
@@ -156,13 +164,9 @@
 	let mode = $derived(activeBoard.mode);
 	// A preview belongs to the line it came from, so a new position, another
 	// tab, or a changed variation makes it unavailable.
-	let activePreview = $derived.by<PreviewState | null>(() => {
-		const preview = activeBoard.preview;
-		if (!preview) return null;
-		if (preview.base !== fen || activeBoard.mode !== 'play' || rightTab !== 'analysis') return null;
-		if (!isPreviewValid(preview, engine?.lines ?? [])) return null;
-		return preview;
-	});
+	let activePreview = $derived.by<PreviewState | null>(() =>
+		activePreviewFor(activeBoard, rightTab, engine?.lines ?? [])
+	);
 	let previewInfo = $derived(activePreview ? previewPosition(activePreview) : null);
 	let displayFen = $derived(previewInfo?.fen ?? fen);
 	let displayLastMove = $derived(previewInfo?.lastMove ?? lastMove);
@@ -175,13 +179,12 @@
 		return scoreFromWhite(line.score, turn);
 	});
 
-	let wasAnalysing = false;
-	let applied: { client: EngineClient; fen: string; key: string } | null = null;
-
-	// The explanation panel can run its own engine settings. Clearing the
-	// analysis marker makes the Analysis tab re-run when it becomes active.
 	function noteLlmAnalysis() {
-		applied = null;
+		analysisController.noteLlmAnalysis();
+	}
+
+	function ensureAnalysis() {
+		analysisController.ensureAnalysis();
 	}
 
 	function stopExplanation() {
@@ -189,49 +192,28 @@
 		if (engine?.search === 'searching') engine.pause();
 	}
 
-	// Analysis follows the current position and settings while the Analysis tab
-	// is open in play mode, and pauses in setup mode or on another tab.
+	// Analysis follows the active physical board and the current right-pane tab.
 	$effect(() => {
-		const client = engine;
+		analysisController.sync();
+	});
+
+	// A preview never survives a change of focused tree node.
+	let lastFocus = { boardId: '', nodeId: -1 };
+	$effect(() => {
 		const board = activeBoard;
-		if (!client || client.status !== 'ready') return;
-
-		// While the Explanations tab is open, the explanation panel drives the
-		// shared engine so it can start or reuse an analysis for the agent.
-		if (board.mode === 'play' && rightTab === 'explanations') {
-			wasAnalysing = false;
-			// Never leave an unlimited search competing with the chat/tool engines.
-			if (settings.infinite && client.search === 'searching') client.pause();
-			return;
-		}
-
-		const active = board.mode === 'play' && rightTab === 'analysis';
-
-		if (!active) {
-			wasAnalysing = false;
-			if (client.search === 'searching') client.pause();
-			return;
-		}
-
-		if (!wasAnalysing) {
-			wasAnalysing = true;
-			if (client.search === 'paused') client.resume();
-		}
-
-		const key = `${settings.infinite ? 'infinite' : settings.depth}|${settings.multipv}|${settings.hash}|${settings.threads}`;
-		if (!applied || applied.client !== client || applied.fen !== board.fen || applied.key !== key) {
-			applied = { client, fen: board.fen, key };
-			client.analyse(board.fen, {
-				depth: settings.infinite ? 'infinite' : settings.depth,
-				multipv: settings.multipv,
-				hash: settings.hash,
-				threads: settings.threads
-			});
-		}
+		const nodeId = board.tree.current.id;
+		if (lastFocus.boardId === board.id && lastFocus.nodeId !== nodeId) board.clearPreview();
+		lastFocus = { boardId: board.id, nodeId };
 	});
 
 	function applySettings(next: AnalysisSettings) {
+		activeBoard.clearPreview();
 		settings = next;
+	}
+
+	function handleRightTabChange(value: string) {
+		rightTab = value;
+		if (value !== 'analysis') activeBoard.clearPreview();
 	}
 
 	function previewMove(multipv: number, index: number, pv: string[]) {
@@ -450,7 +432,11 @@
 
 		<Resizable.Pane defaultSize={50} minSize={20} class="min-w-0">
 			<div data-testid="right-pane" class="flex h-full min-h-0 flex-col p-2">
-				<Tabs.Root bind:value={rightTab} class="flex h-full min-h-0 flex-col gap-2">
+				<Tabs.Root
+					value={rightTab}
+					onValueChange={handleRightTabChange}
+					class="flex h-full min-h-0 flex-col gap-2"
+				>
 					<div class="flex w-full items-center justify-between gap-2">
 						<Tabs.List class="shrink-0">
 							<Tabs.Trigger value="analysis" data-testid="tab-analysis">Analysis</Tabs.Trigger>
@@ -465,17 +451,23 @@
 					</div>
 
 					<Tabs.Content value="analysis" class="min-h-0 flex-1 overflow-y-auto">
-						<AnalysisPanel
-							client={engine}
-							{fen}
-							preview={activePreview}
-							{status}
-							{finished}
-							{settings}
-							onchange={applySettings}
-							onpreview={previewMove}
-							oncopy={copyLine}
-						/>
+						{#if mode === 'play'}
+							<AnalysisPanel
+								client={engine}
+								{fen}
+								preview={activePreview}
+								{status}
+								{finished}
+								{settings}
+								onchange={applySettings}
+								onpreview={previewMove}
+								oncopy={copyLine}
+							/>
+						{:else}
+							<p class="text-muted-foreground text-sm" data-testid="analysis-setup-message">
+								Finish setup to analyse this position.
+							</p>
+						{/if}
 					</Tabs.Content>
 
 					<Tabs.Content value="explanations" class="min-h-0 flex-1 overflow-y-auto">
@@ -487,7 +479,9 @@
 							rootFen={activeBoard.tree.root.fen}
 							moves={moveList}
 							active={rightTab === 'explanations'}
+							setupMode={mode === 'setup'}
 							settings={llmSettings}
+							analysisSettings={settings}
 							apiKey={llmApiKey}
 							positionHistory={activeBoard.conversation.positionHistory}
 							toolLimitReached={activeBoard.conversation.toolLimitReached}
@@ -503,6 +497,7 @@
 							onbeginturn={() => activeBoard.conversation.beginTurn()}
 							onstop={stopExplanation}
 							onanalysisrequested={noteLlmAnalysis}
+							onensureanalysis={ensureAnalysis}
 						/>
 					</Tabs.Content>
 
