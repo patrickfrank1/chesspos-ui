@@ -8,6 +8,11 @@ Feature: LLM position context
     And the formatted context contains the key motif facts
     And the formatted context contains structured motif features
 
+  Scenario: Instruct the coach to translate motif citations
+    Given the starting position with no engine analysis
+    When the position context is formatted
+    Then the formatted context says not to cite motif ids or raw feature values
+
   Scenario: Include the engine evaluation
     Given the starting position with an engine line
     When the position context is formatted

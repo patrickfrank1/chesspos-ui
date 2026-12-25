@@ -53,6 +53,25 @@ describeFeature(feature, ({ Scenario }) => {
 		});
 	});
 
+	Scenario('Instruct the coach to translate motif citations', ({ Given, When, Then }) => {
+		Given('the starting position with no engine analysis', () => {
+			context = buildPositionContext({
+				fen: START_FEN,
+				rootFen: START_FEN,
+				moves: [],
+				engine: null
+			});
+		});
+
+		When('the position context is formatted', () => {
+			formatted = formatPositionContext(context);
+		});
+
+		Then('the formatted context says not to cite motif ids or raw feature values', () => {
+			expect(formatted).toContain('Do not cite motif IDs, feature names, or raw feature values');
+		});
+	});
+
 	Scenario('Include the engine evaluation', ({ Given, When, Then, And }) => {
 		Given('the starting position with an engine line', () => {
 			const line: AnalysisLine = {

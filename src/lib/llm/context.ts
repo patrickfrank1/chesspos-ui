@@ -371,6 +371,7 @@ export function formatMotifSummary(record: MotifRecord | null, error?: string): 
 			'',
 			`Structured motif features (complete catalogue: all ${record.motifs.length} motifs, including zero values):`,
 			"Legend: C = the side the row describes; enemy = the opposite colour; rel rank = rank counted from C's own side. Binary features use 1=true and 0=false. Per-colour rows show White= and Black=; global rows show Value=.",
+			'When answering the user, translate these motif facts into natural chess language. Do not cite motif IDs, feature names, or raw feature values in parentheses such as "(rook_open_file = 1)" or "(KIN-09 = 1)".',
 			''
 		);
 		for (const motif of record.motifs) lines.push(formatMotifFeature(motif));

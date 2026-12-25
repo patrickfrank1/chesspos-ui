@@ -8,6 +8,12 @@ Feature: LLM settings
     And the settings have no engine override
     And the system prompt is not empty
 
+  Scenario: Keep coach answer style rules in the default prompt
+    Given no saved LLM settings
+    When the LLM settings are loaded
+    Then the system prompt tells the coach to write signed scores only
+    And the system prompt forbids internal motif citations
+
   Scenario: Ignore legacy engine settings
     Given saved LLM settings with an unknown provider and legacy engine settings
     When the settings are normalized

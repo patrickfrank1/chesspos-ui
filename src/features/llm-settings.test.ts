@@ -85,6 +85,25 @@ describeFeature(feature, ({ Scenario }) => {
 		});
 	});
 
+	Scenario('Keep coach answer style rules in the default prompt', ({ Given, When, Then, And }) => {
+		Given('no saved LLM settings', () => {
+			storage = memoryStorage();
+		});
+
+		When('the LLM settings are loaded', () => {
+			settings = loadLlmSettings(storage);
+		});
+
+		Then('the system prompt tells the coach to write signed scores only', () => {
+			expect(settings.systemPrompt).toContain('Write scores as signed numbers only');
+			expect(settings.systemPrompt).toContain('Do not append "for White"');
+		});
+
+		And('the system prompt forbids internal motif citations', () => {
+			expect(settings.systemPrompt).toContain('Do not include internal motif IDs');
+		});
+	});
+
 	Scenario('Ignore legacy engine settings', ({ Given, When, Then, And }) => {
 		Given('saved LLM settings with an unknown provider and legacy engine settings', () => {
 			storage = memoryStorage(
