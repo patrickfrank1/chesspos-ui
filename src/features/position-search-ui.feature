@@ -61,6 +61,12 @@ Feature: Position search tab UI
     And the result does not show the FEN
     And the result does not list motifs
 
+  Scenario: Time out a hanging position search
+    Given a search panel for the starting position with a hanging search service and a 10 ms timeout
+    When I start the position search
+    Then the Search tab shows the search timeout error
+    And the search button is enabled again
+
   Scenario: Do not show results for another position
     Given a search panel for a moved position with a stored search for the starting position
     When the Search tab is rendered

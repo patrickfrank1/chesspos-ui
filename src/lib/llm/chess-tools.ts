@@ -190,7 +190,9 @@ export const searchPositionSchema = z.object({
 			exact: z
 				.boolean()
 				.optional()
-				.describe('Use exact vector search instead of ANN. Costs more and can scan the table.')
+				.describe(
+					'Do not use exact search from the coach tool: it scans the full snapshot and is rejected. Use ANN with a higher nprobes or candidate_limit instead.'
+				)
 		})
 		.optional(),
 	filters: searchFiltersSchema.optional(),
@@ -352,7 +354,7 @@ export const analysePositionTool = tool({
 
 export const searchPositionTool = tool({
 	description:
-		'Search the historical position database for positions or games similar to the current physical position, a supplied FEN, or a conversation virtual board (boardId). You have full control over the search request: limit, candidate_limit, group_by, hybrid motif/piece reranking, per-motif weights (0-4; downweight below 1, 0 disables), steering vectors (-8 to 8; negative suppresses), ANN/exact retrieval and all position/game filters. Omitted fields use backend defaults. When steering vectors are needed, first call find_steering_vectors to discover valid keys. Results are recorded on the physical or virtual board and include scores, explanations, game metadata and next_cursor.',
+		'Search the historical position database for positions or games similar to the current physical position, a supplied FEN, or a conversation virtual board (boardId). You have full control over the search request: limit, candidate_limit, group_by, hybrid motif/piece reranking, per-motif weights (0-4; downweight below 1, 0 disables), steering vectors (-8 to 8; negative suppresses), ANN retrieval and all position/game filters. Do not request exact search (ann.exact=true): it is rejected for coach requests because it scans the full snapshot and hangs. Omitted fields use backend defaults. When steering vectors are needed, first call find_steering_vectors to discover valid keys. Results are recorded on the physical or virtual board and include scores, explanations, game metadata and next_cursor.',
 	inputSchema: searchPositionSchema
 });
 

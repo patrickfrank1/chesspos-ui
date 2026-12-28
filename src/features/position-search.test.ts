@@ -101,7 +101,10 @@ interface SearchHarness {
 	searchStore: SearchStore;
 }
 
-function makeHarness(searchService: PositionSearchService | null): SearchHarness {
+function makeHarness(
+	searchService: PositionSearchService | null,
+	searchTimeoutMs?: number
+): SearchHarness {
 	const conversation = new CoachConversation(new ExplanationChat(() => Promise.resolve(null)));
 	const searchStore = new SearchStore();
 	const service = searchService;
@@ -116,7 +119,8 @@ function makeHarness(searchService: PositionSearchService | null): SearchHarness
 		getPhysicalFens: () => [START_FEN],
 		getBoardId: () => 'board-1',
 		getSearchService: () => service,
-		searchStore
+		searchStore,
+		...(searchTimeoutMs !== undefined ? { searchTimeoutMs } : {})
 	});
 	return { conversation, executor, searchStore };
 }
@@ -129,6 +133,9 @@ describeFeature(feature, ({ Scenario }) => {
 	let searched: PositionSearchRequest[];
 	let response: PositionSearchResponse;
 	let virtualBoardId = '';
+	let hangingAborted = false;
+	let runningSearch: Promise<unknown> | null = null;
+	let searchService: PositionSearchService;
 
 	function makeSearchService(currentResponse: PositionSearchResponse): PositionSearchService {
 		return {
@@ -356,6 +363,107 @@ describeFeature(feature, ({ Scenario }) => {
 			});
 		}
 	);
+
+	Scenario('Time out a coach search that never completes', ({ Given, When, Then, And }) => {
+		Given('a coach conversation with a hanging search service and a 10 ms search timeout', () => {
+			hangingAborted = false;
+			error = undefined;
+			searchService = {
+				search: (_request, signal) =>
+					new Promise((_resolve, reject) => {
+						signal?.addEventListener('abort', () => {
+							hangingAborted = true;
+							reject(new DOMException('Aborted', 'AbortError'));
+						});
+					})
+			};
+			harness = makeHarness(searchService, 10);
+		});
+
+		When('the search tool searches the physical position with a timeout', async () => {
+			try {
+				await harness.executor.execute('search_position', { fen: START_FEN });
+			} catch (caught) {
+				error = caught;
+			}
+		});
+
+		Then('the search request fails as timed out', () => {
+			expect(error).toBeInstanceOf(Error);
+			expect((error as Error).message).toMatch(/timed out/i);
+		});
+
+		And('the search request was aborted', () => {
+			expect(hangingAborted).toBe(true);
+		});
+
+		And('the physical search store has no record for the starting position', () => {
+			expect(harness.searchStore.getPhysical('board-1', START_FEN)).toBeNull();
+		});
+	});
+
+	Scenario('Stop an in-flight coach search', ({ Given, When, Then }) => {
+		Given('a coach conversation with a hanging search service', () => {
+			hangingAborted = false;
+			searchService = {
+				search: (_request, signal) =>
+					new Promise((_resolve, reject) => {
+						signal?.addEventListener('abort', () => {
+							hangingAborted = true;
+							reject(new DOMException('Aborted', 'AbortError'));
+						});
+					})
+			};
+			harness = makeHarness(searchService);
+		});
+
+		When('I start the search tool and stop the executor', async () => {
+			runningSearch = harness.executor
+				.execute('search_position', { fen: START_FEN })
+				.catch((caught: unknown) => caught);
+			await Promise.resolve();
+			harness.executor.stop();
+			await runningSearch;
+		});
+
+		Then('the search request is aborted', () => {
+			expect(hangingAborted).toBe(true);
+		});
+	});
+
+	Scenario('Reject an exact coach search', ({ Given, When, Then, And }) => {
+		Given('a coach conversation with a full search tool executor', () => {
+			searched = [];
+			error = undefined;
+			response = searchResponse();
+			harness = makeHarness(makeSearchService(response));
+		});
+
+		And('a search service returning game matches for the starting position', () => {
+			expect(harness.searchStore).toBeDefined();
+		});
+
+		When('the search tool requests an exact search', async () => {
+			try {
+				await harness.executor.execute('search_position', {
+					fen: START_FEN,
+					ann: { exact: true }
+				});
+			} catch (caught) {
+				error = caught;
+			}
+		});
+
+		Then('the search request is rejected as too expensive', () => {
+			expect(error).toBeInstanceOf(Error);
+			expect((error as Error).message).toMatch(/exact/i);
+			expect((error as Error).message).toMatch(/scans|too expensive/i);
+		});
+
+		And('the search service was not called', () => {
+			expect(searched).toHaveLength(0);
+		});
+	});
 
 	Scenario('Report an unavailable search service', ({ Given, When, Then }) => {
 		Given('a coach conversation with a full search tool executor without a search service', () => {

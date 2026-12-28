@@ -36,6 +36,25 @@ Feature: Position search state and coach tool
     When the second search executor searches the first virtual board
     Then the search request is rejected as unknown
 
+  Scenario: Time out a coach search that never completes
+    Given a coach conversation with a hanging search service and a 10 ms search timeout
+    When the search tool searches the physical position with a timeout
+    Then the search request fails as timed out
+    And the search request was aborted
+    And the physical search store has no record for the starting position
+
+  Scenario: Stop an in-flight coach search
+    Given a coach conversation with a hanging search service
+    When I start the search tool and stop the executor
+    Then the search request is aborted
+
+  Scenario: Reject an exact coach search
+    Given a coach conversation with a full search tool executor
+    And a search service returning game matches for the starting position
+    When the search tool requests an exact search
+    Then the search request is rejected as too expensive
+    And the search service was not called
+
   Scenario: Report an unavailable search service
     Given a coach conversation with a full search tool executor without a search service
     When the search tool searches the physical position

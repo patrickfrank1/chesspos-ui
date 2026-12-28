@@ -142,7 +142,9 @@ describeFeature(feature, ({ Scenario }) => {
 		};
 	}
 
-	function renderPanel(options: { fen?: string; setupMode?: boolean } = {}) {
+	function renderPanel(
+		options: { fen?: string; setupMode?: boolean; searchTimeoutMs?: number } = {}
+	) {
 		cleanup();
 		render(SearchPanel, {
 			boardId: 'board-1',
@@ -152,6 +154,9 @@ describeFeature(feature, ({ Scenario }) => {
 			store,
 			service,
 			canOpenNewBoard: true,
+			...(options.searchTimeoutMs !== undefined
+				? { searchTimeoutMs: options.searchTimeoutMs }
+				: {}),
 			onchange: (next: PositionSearchSettings) => changed.push(next),
 			onopenboard: (fen: string) => openedFens.push(fen)
 		});
@@ -443,6 +448,41 @@ describeFeature(feature, ({ Scenario }) => {
 			const cardText = screen.getByTestId('search-result-1').textContent ?? '';
 			expect(cardText).not.toContain('TAC-14');
 			expect(cardText).not.toMatch(/motifs\s/i);
+		});
+	});
+
+	Scenario('Time out a hanging position search', ({ Given, When, Then, And }) => {
+		Given(
+			'a search panel for the starting position with a hanging search service and a 10 ms timeout',
+			() => {
+				settings = { ...DEFAULT_SEARCH_SETTINGS };
+				store = new SearchStore();
+				searched = [];
+				changed = [];
+				openedFens = [];
+				service = {
+					search: (_request, signal) =>
+						new Promise((_resolve, reject) => {
+							signal?.addEventListener('abort', () => {
+								reject(new DOMException('Aborted', 'AbortError'));
+							});
+						})
+				};
+				renderPanel({ searchTimeoutMs: 10 });
+			}
+		);
+
+		When('I start the position search', async () => {
+			await fireEvent.click(screen.getByTestId('search-submit'));
+		});
+
+		Then('the Search tab shows the search timeout error', async () => {
+			const error = await screen.findByTestId('search-error');
+			expect(error.textContent).toMatch(/timed out/i);
+		});
+
+		And('the search button is enabled again', () => {
+			expect(screen.getByTestId<HTMLButtonElement>('search-submit').disabled).toBe(false);
 		});
 	});
 

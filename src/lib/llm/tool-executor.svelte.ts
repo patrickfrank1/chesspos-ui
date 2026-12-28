@@ -3,6 +3,11 @@ import { SvelteSet } from 'svelte/reactivity';
 import type { EngineService } from '#lib/engine/engine-service.svelte.js';
 import type { AnalysisSettings } from '#lib/engine/settings.js';
 import { extractMotifRecord } from '#lib/motifs/index.js';
+import {
+	DEFAULT_SEARCH_TIMEOUT_MS,
+	isAbortError,
+	runSearchRequest
+} from '#lib/search/execution.js';
 import type { AnalysisRequest } from './analysis-cache.js';
 import { analysisRequestFor } from '#lib/state/board-analysis.js';
 import { AnalysisStore } from '#lib/state/analysis-store.svelte.js';
@@ -119,6 +124,7 @@ export interface ChessToolExecutorOptions {
 	getSearchService?: () => PositionSearchService | null;
 	searchStore?: SearchStore;
 	onSettingsRequest?: (request: { reason: string; requested: RequestedAnalysisSettings }) => void;
+	searchTimeoutMs?: number;
 	cache?: AnalysisStore;
 }
 
@@ -138,12 +144,14 @@ export class ChessToolExecutor {
 	private readonly getConversation: () => CoachConversation | null;
 	private readonly getSearchService: () => PositionSearchService | null;
 	private readonly searchStore: SearchStore;
+	private readonly searchTimeoutMs: number;
 	private readonly onSettingsRequest?: (request: {
 		reason: string;
 		requested: RequestedAnalysisSettings;
 	}) => void;
 	private readonly knownFens = new SvelteSet<string>();
 	private steeringCatalog: SteeringVectorMetadata[] | null = null;
+	private activeSearchController: AbortController | null = null;
 	private generation = 0;
 
 	constructor(options: ChessToolExecutorOptions) {
@@ -157,6 +165,7 @@ export class ChessToolExecutor {
 		this.getSearchService = options.getSearchService ?? (() => null);
 		this.searchStore = options.searchStore ?? new SearchStore();
 		this.onSettingsRequest = options.onSettingsRequest;
+		this.searchTimeoutMs = options.searchTimeoutMs ?? DEFAULT_SEARCH_TIMEOUT_MS;
 		this.cache = options.cache ?? new AnalysisStore();
 	}
 
@@ -235,9 +244,33 @@ export class ChessToolExecutor {
 		assertFen(fen);
 		this.rememberFen(fen);
 
+		if (args.ann?.exact) {
+			throw new Error(
+				'Exact position search is too expensive for the coach: it scans the full snapshot and can hang. Use ANN with a higher nprobes or candidate_limit, or ask the user to run Exact from the Search tab.'
+			);
+		}
 		const request = this.searchRequest(args, fen);
 		const service = this.getSearchService() ?? UNAVAILABLE_SEARCH_SERVICE;
-		const response = await service.search(request);
+		const generation = this.generation;
+		const controller = new AbortController();
+		this.activeSearchController = controller;
+		let response: PositionSearchResponse;
+		try {
+			response = await runSearchRequest((signal) => service.search(request, signal), {
+				timeoutMs: this.searchTimeoutMs,
+				signal: controller.signal
+			});
+		} catch (caught) {
+			if (isAbortError(caught) && generation !== this.generation) {
+				throw new Error('The search request was stopped.', { cause: caught });
+			}
+			throw caught;
+		} finally {
+			if (this.activeSearchController === controller) this.activeSearchController = null;
+		}
+		if (generation !== this.generation) {
+			throw new Error('The search request was stopped.');
+		}
 
 		if (board) {
 			this.getConversation()?.recordVirtualSearch(board.id, fen, request, response, 'coach');
@@ -618,6 +651,8 @@ export class ChessToolExecutor {
 
 	stop(): void {
 		this.generation += 1;
+		this.activeSearchController?.abort();
+		this.activeSearchController = null;
 	}
 
 	dispose(): void {

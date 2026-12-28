@@ -8,6 +8,11 @@
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import { activeMotifIds } from '#lib/search/active-motifs.js';
 	import {
+		DEFAULT_SEARCH_TIMEOUT_MS,
+		isAbortError,
+		runSearchRequest
+	} from '#lib/search/execution.js';
+	import {
 		buildSearchRequest,
 		withSearchMode,
 		type PositionSearchSettings
@@ -27,6 +32,7 @@
 		store: SearchStore;
 		service?: PositionSearchService | null;
 		canOpenNewBoard?: boolean;
+		searchTimeoutMs?: number;
 		onchange: (settings: PositionSearchSettings) => void;
 		onopenboard: (fen: string) => void;
 	}
@@ -39,6 +45,7 @@
 		store,
 		service = null,
 		canOpenNewBoard = true,
+		searchTimeoutMs = DEFAULT_SEARCH_TIMEOUT_MS,
 		onchange,
 		onopenboard
 	}: Props = $props();
@@ -104,12 +111,15 @@
 		const request = buildSearchRequest(settings, targetFen, activeMotifs);
 		try {
 			const searchService = service ?? UNAVAILABLE_SEARCH_SERVICE;
-			const response = await searchService.search(request, abortController.signal);
+			const response = await runSearchRequest((signal) => searchService.search(request, signal), {
+				timeoutMs: searchTimeoutMs,
+				signal: abortController.signal
+			});
 			if (current !== generation) return;
 			store.recordPhysical(targetBoardId, targetFen, request, response, 'search-tab');
 		} catch (caught) {
 			if (current !== generation) return;
-			if (caught instanceof DOMException && caught.name === 'AbortError') return;
+			if (isAbortError(caught)) return;
 			error = caught instanceof Error ? caught.message : 'The position search failed.';
 		} finally {
 			if (current === generation) loading = false;
