@@ -122,6 +122,16 @@ tailscale funnel status
 The public URL is `https://<machine>.<tailnet>.ts.net`. Stop public access with
 `tailscale funnel reset`.
 
+If Tailscale reports `Access denied: serve config denied`, run once:
+
+```bash
+sudo tailscale set --operator="$USER"
+```
+
+`./chesspos up` and `./chesspos down` also retry the Tailscale command with
+`sudo` automatically when needed. You do not need to run the whole script with
+sudo.
+
 ### Fail2ban
 
 Fail2ban reads Caddy's access log and bans an IP at the Caddy layer after five

@@ -18,6 +18,19 @@ export CHESSPOS_USERS_HASHED_FILE="$USERS_HASHED_FILE"
 COMPOSE=(docker compose -f "$ROOT/compose.yaml" --env-file "$ENV_FILE")
 CADDY_IMAGE="caddy:2.11.9-alpine"
 
+OWNER_UID=""
+OWNER_GID=""
+if [ "${EUID:-$(id -u)}" -eq 0 ] && [ -n "${SUDO_USER:-}" ]; then
+	OWNER_UID="${SUDO_UID:-$(id -u "$SUDO_USER")}"
+	OWNER_GID="${SUDO_GID:-$(id -g "$SUDO_USER")}"
+fi
+
+fix_owner() {
+	if [ -n "$OWNER_UID" ]; then
+		chown "$OWNER_UID:$OWNER_GID" "$1" 2>/dev/null || true
+	fi
+}
+
 usage() {
 	cat <<'EOF'
 Usage: chesspos <command> [options]
@@ -76,6 +89,7 @@ set_env_var() {
 	' "$ENV_FILE" >"$tmp"
 	chmod 600 "$tmp"
 	mv "$tmp" "$ENV_FILE"
+	fix_owner "$ENV_FILE"
 }
 
 env_value() {
@@ -121,6 +135,7 @@ ensure_users_file() {
 	mkdir -p "$(dirname "$USERS_FILE")"
 	if [ -f "$USERS_FILE" ] && grep -Eq '^[^#[:space:]][^:]*:.+' "$USERS_FILE"; then
 		chmod 600 "$USERS_FILE"
+		fix_owner "$USERS_FILE"
 		printf 'Using Caddy accounts from %s\n' "$USERS_FILE"
 		return
 	fi
@@ -133,6 +148,7 @@ ensure_users_file() {
 admin:$password
 EOF
 	chmod 600 "$USERS_FILE"
+	fix_owner "$USERS_FILE"
 	printf '\nCreated Caddy accounts file %s\n' "$USERS_FILE"
 	printf '  username: admin\n'
 	printf '  password: %s\n' "$password"
@@ -186,11 +202,39 @@ sync_caddy_users() {
 	fi
 	chmod 644 "$tmp"
 	mv "$tmp" "$USERS_HASHED_FILE"
+	fix_owner "$USERS_HASHED_FILE"
 	printf 'Synced %d Caddy account(s) from %s\n' "$count" "$USERS_FILE"
 }
 
 tailscale_available() {
 	command -v tailscale >/dev/null 2>&1
+}
+
+run_tailscale_admin() {
+	if [ "${EUID:-$(id -u)}" -eq 0 ]; then
+		tailscale "$@"
+		return
+	fi
+
+	local output status
+	if output=$(tailscale "$@" 2>&1); then
+		[ -n "$output" ] && printf '%s\n' "$output"
+		return 0
+	else
+		status=$?
+	fi
+
+	if printf '%s' "$output" | grep -qiE 'access denied|serve config denied|permission denied|operator'; then
+		echo "Tailscale needs elevated permissions for serve/funnel configuration." >&2
+		if command -v sudo >/dev/null 2>&1; then
+			echo "Retrying with sudo. To avoid this prompt, run once: sudo tailscale set --operator=\$USER" >&2
+			sudo tailscale "$@"
+			return
+		fi
+	fi
+
+	printf '%s\n' "$output" >&2
+	return "$status"
 }
 
 caddy_port() {
@@ -270,7 +314,7 @@ cmd_up() {
 
 	if [ "$use_tailscale" -eq 1 ]; then
 		echo "Publishing on Tailscale Funnel -> http://127.0.0.1:${port}..."
-		tailscale funnel --bg "$port"
+		run_tailscale_admin funnel --bg "$port"
 		echo
 		tailscale funnel status
 	fi
@@ -301,7 +345,7 @@ cmd_down() {
 
 	need_docker
 	if tailscale_available; then
-		tailscale funnel reset >/dev/null 2>&1 || true
+		run_tailscale_admin funnel reset >/dev/null 2>&1 || true
 	fi
 
 	if [ "$volumes" -eq 1 ]; then
