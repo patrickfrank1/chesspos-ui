@@ -1,0 +1,48 @@
+{
+	admin off
+	auto_https off
+	persist_config off
+	servers {
+		# Tailscale Funnel connects from the host, which Docker NATs to the
+		# bridge gateway inside 172.16.0.0/12. Tailscale replaces XFF with the
+		# real public client IP; only loopback and Docker networks are trusted.
+		trusted_proxies static 127.0.0.1 ::1 172.16.0.0/12
+		trusted_proxies_strict
+	}
+}
+
+http://:8080 {
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 10MiB
+			roll_keep 5
+			roll_keep_for 72h
+		}
+		format json
+	}
+
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Strict-Transport-Security "max-age=31536000"
+	}
+
+	request_body {
+		max_size 25MB
+	}
+
+	@banned {
+		ip_banlist /var/lib/caddy-ban/banned-ips
+	}
+
+	route {
+		abort @banned
+		basic_auth {
+# __AUTH_USERS__
+		}
+		reverse_proxy frontend:3000
+	}
+}

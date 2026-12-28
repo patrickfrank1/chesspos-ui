@@ -1,0 +1,18 @@
+[DEFAULT]
+# Never ban loopback or Tailscale addresses. Public Funnel clients arrive with
+# their real public IP in Caddy's client_ip field.
+ignoreip = 127.0.0.1/8 ::1 172.16.0.0/12 100.64.0.0/10 fd7a:115c:a1e0::/48
+bantime = 1h
+findtime = 10m
+maxretry = 5
+backend = polling
+
+[caddy-auth]
+enabled = true
+filter = caddy-auth
+logpath = /var/log/caddy/access.log
+maxretry = 5
+findtime = 10m
+# Change to -1 for a permanent ban.
+bantime = -1
+action = caddy-banfile[banfile_path="/var/lib/caddy-ban/banned-ips"]

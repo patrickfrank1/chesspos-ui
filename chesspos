@@ -1,0 +1,354 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+ENV_FILE="${CHESSPOS_ENV_FILE:-$ROOT/.env}"
+USERS_FILE="${CHESSPOS_USERS_FILE:-$ROOT/users.txt}"
+case "$USERS_FILE" in
+/*) ;;
+*) USERS_FILE="$ROOT/$USERS_FILE" ;;
+esac
+USERS_HASHED_FILE="${CHESSPOS_USERS_HASHED_FILE:-$ROOT/.chesspos-users.caddy}"
+case "$USERS_HASHED_FILE" in
+/*) ;;
+*) USERS_HASHED_FILE="$ROOT/$USERS_HASHED_FILE" ;;
+esac
+export CHESSPOS_USERS_FILE="$USERS_FILE"
+export CHESSPOS_USERS_HASHED_FILE="$USERS_HASHED_FILE"
+COMPOSE=(docker compose -f "$ROOT/compose.yaml" --env-file "$ENV_FILE")
+CADDY_IMAGE="caddy:2.11.9-alpine"
+
+usage() {
+	cat <<'EOF'
+Usage: chesspos <command> [options]
+
+Commands:
+  up [--local] [--no-build]
+                     Generate fresh internal secrets, start the stack, and
+                     enable Tailscale Funnel (use --local to skip Tailscale)
+  down [--volumes]   Stop Tailscale Funnel and the stack (--volumes deletes
+                     logs, bans, and fail2ban data)
+  status             Show container and Tailscale Funnel status
+  logs [service...]  Follow container logs
+EOF
+}
+
+need_docker() {
+	command -v docker >/dev/null 2>&1 || {
+		echo "docker is required" >&2
+		exit 1
+	}
+	docker compose version >/dev/null 2>&1 || {
+		echo "docker compose is required" >&2
+		exit 1
+	}
+}
+
+random_hex() {
+	local bytes="${1:-32}"
+	if command -v openssl >/dev/null 2>&1; then
+		openssl rand -hex "$bytes"
+	else
+		head -c "$bytes" /dev/urandom | od -An -tx1 | tr -d ' \n'
+	fi
+}
+
+set_env_var() {
+	local key="$1"
+	local value="$2"
+	local tmp
+	tmp=$(mktemp "${ENV_FILE}.XXXXXX")
+	awk -v key="$key" -v value="$value" '
+		BEGIN { replaced = 0 }
+		index($0, key "=") == 1 {
+			if (!replaced) {
+				print key "=" value
+				replaced = 1
+			}
+			next
+		}
+		{ print }
+		END {
+			if (!replaced) {
+				print key "=" value
+			}
+		}
+	' "$ENV_FILE" >"$tmp"
+	chmod 600 "$tmp"
+	mv "$tmp" "$ENV_FILE"
+}
+
+env_value() {
+	awk -v key="$1" '
+		index($0, key "=") == 1 {
+			v = substr($0, length(key) + 2)
+			if ((substr(v, 1, 1) == "\047" && substr(v, length(v), 1) == "\047") ||
+			    (substr(v, 1, 1) == "\"" && substr(v, length(v), 1) == "\"")) {
+				v = substr(v, 2, length(v) - 2)
+			}
+			print v
+			exit
+		}
+	' "$ENV_FILE"
+}
+
+hash_password() {
+	local password="$1"
+	local hash
+	hash=$(printf '%s' "$password" | docker run -i --rm --network none "$CADDY_IMAGE" caddy hash-password 2>/dev/null) || {
+		echo "Could not run $CADDY_IMAGE to hash a Caddy password" >&2
+		exit 1
+	}
+	if [ -z "$hash" ]; then
+		echo "Caddy returned an empty password hash" >&2
+		exit 1
+	fi
+	printf '%s' "$hash"
+}
+
+rotate_internal_secrets() {
+	local api_key api_key_hash cursor_secret
+	api_key=$(random_hex 32)
+	api_key_hash=$(printf '%s' "$api_key" | sha256sum | awk '{print $1}')
+	cursor_secret=$(random_hex 32)
+
+	set_env_var CHESSPOS_DOCKER_API_KEY "$api_key"
+	set_env_var CHESSPOS_DOCKER_API_KEYS "'[{\"key_id\":\"local\",\"key_hash\":\"$api_key_hash\",\"scopes\":[\"read\",\"search\"]}]'"
+	set_env_var CHESSPOS_CURSOR_SECRET "$cursor_secret"
+}
+
+ensure_users_file() {
+	mkdir -p "$(dirname "$USERS_FILE")"
+	if [ -f "$USERS_FILE" ] && grep -Eq '^[^#[:space:]][^:]*:.+' "$USERS_FILE"; then
+		chmod 600 "$USERS_FILE"
+		printf 'Using Caddy accounts from %s\n' "$USERS_FILE"
+		return
+	fi
+
+	local password
+	password=$(random_hex 16)
+	umask 077
+	cat >"$USERS_FILE" <<EOF
+# One account per line: username:password
+admin:$password
+EOF
+	chmod 600 "$USERS_FILE"
+	printf '\nCreated Caddy accounts file %s\n' "$USERS_FILE"
+	printf '  username: admin\n'
+	printf '  password: %s\n' "$password"
+	printf 'Add more users in %s as username:password, one per line.\n\n' "$USERS_FILE"
+}
+
+sync_caddy_users() {
+	local tmp line user password hash count=0
+	mkdir -p "$(dirname "$USERS_HASHED_FILE")"
+	tmp=$(mktemp "${USERS_HASHED_FILE}.XXXXXX")
+
+	while IFS= read -r line || [ -n "$line" ]; do
+		line=${line%$'\r'}
+		case "$line" in
+		'' | '#'*)
+			continue
+			;;
+		*:*)
+			;;
+		*)
+			rm -f "$tmp"
+			echo "Invalid $USERS_FILE line: expected username:password" >&2
+			exit 1
+			;;
+		esac
+
+		user=${line%%:*}
+		password=${line#*:}
+		if [ -z "$user" ] || [ -z "$password" ]; then
+			rm -f "$tmp"
+			echo "Invalid $USERS_FILE line: username and password must not be empty" >&2
+			exit 1
+		fi
+		case "$user" in
+		*[[:space:]]* | *:* | *,*)
+			rm -f "$tmp"
+			echo "Invalid username in $USERS_FILE: $user" >&2
+			exit 1
+			;;
+		esac
+
+		hash=$(hash_password "$password")
+		printf '%s %s\n' "$user" "$hash" >>"$tmp"
+		count=$((count + 1))
+	done <"$USERS_FILE"
+
+	if [ "$count" -eq 0 ]; then
+		rm -f "$tmp"
+		echo "No users are configured in $USERS_FILE" >&2
+		exit 1
+	fi
+	chmod 644 "$tmp"
+	mv "$tmp" "$USERS_HASHED_FILE"
+	printf 'Synced %d Caddy account(s) from %s\n' "$count" "$USERS_FILE"
+}
+
+tailscale_available() {
+	command -v tailscale >/dev/null 2>&1
+}
+
+caddy_port() {
+	local port="${CADDY_HTTP_PORT:-}"
+	if [ -z "$port" ] && [ -f "$ENV_FILE" ]; then
+		port=$(env_value CADDY_HTTP_PORT)
+	fi
+	printf '%s' "${port:-8080}"
+}
+
+cmd_up() {
+	local use_tailscale=1
+	local build=1
+	while [ $# -gt 0 ]; do
+		case "$1" in
+		--local)
+			use_tailscale=0
+			;;
+		--no-build)
+			build=0
+			;;
+		-h | --help)
+			usage
+			exit 0
+			;;
+		*)
+			echo "Unknown option for up: $1" >&2
+			usage >&2
+			exit 2
+			;;
+		esac
+		shift
+	done
+
+	need_docker
+	if [ "$use_tailscale" -eq 1 ]; then
+		if ! tailscale_available; then
+			echo "tailscale is required. Install it or run 'chesspos up --local'." >&2
+			exit 1
+		fi
+		if ! tailscale status >/dev/null 2>&1; then
+			echo "tailscale is not connected. Run 'tailscale up' first." >&2
+			exit 1
+		fi
+	fi
+
+	umask 077
+	if [ ! -f "$ENV_FILE" ]; then
+		: >"$ENV_FILE"
+	fi
+	chmod 600 "$ENV_FILE"
+
+	echo "Generating fresh internal secrets in $ENV_FILE..."
+	rotate_internal_secrets
+	ensure_users_file
+	sync_caddy_users
+
+	if docker compose -f "$ROOT/compose.yaml" --env-file "$ENV_FILE" config >/dev/null 2>&1; then
+		:
+	else
+		echo "Compose configuration is invalid. Check $ENV_FILE." >&2
+		exit 1
+	fi
+
+	local port
+	port=$(caddy_port)
+
+	echo "Starting Docker Compose stack..."
+	if [ "$build" -eq 1 ]; then
+		"${COMPOSE[@]}" up --build -d --wait --wait-timeout 300
+	else
+		"${COMPOSE[@]}" up -d --wait --wait-timeout 300
+	fi
+
+	# Recreate Caddy so account changes in the hashed file are loaded.
+	"${COMPOSE[@]}" up -d --no-deps --force-recreate --wait --wait-timeout 60 caddy >/dev/null
+
+	if [ "$use_tailscale" -eq 1 ]; then
+		echo "Publishing on Tailscale Funnel -> http://127.0.0.1:${port}..."
+		tailscale funnel --bg "$port"
+		echo
+		tailscale funnel status
+	fi
+
+	echo
+	echo "Application is running locally at http://127.0.0.1:${port}"
+}
+
+cmd_down() {
+	local volumes=0
+	while [ $# -gt 0 ]; do
+		case "$1" in
+		--volumes)
+			volumes=1
+			;;
+		-h | --help)
+			usage
+			exit 0
+			;;
+		*)
+			echo "Unknown option for down: $1" >&2
+			usage >&2
+			exit 2
+			;;
+		esac
+		shift
+	done
+
+	need_docker
+	if tailscale_available; then
+		tailscale funnel reset >/dev/null 2>&1 || true
+	fi
+
+	if [ "$volumes" -eq 1 ]; then
+		"${COMPOSE[@]}" down --remove-orphans --volumes
+	else
+		"${COMPOSE[@]}" down --remove-orphans
+	fi
+}
+
+cmd_status() {
+	need_docker
+	"${COMPOSE[@]}" ps
+	if tailscale_available; then
+		echo
+		tailscale funnel status 2>/dev/null || true
+	fi
+}
+
+cmd_logs() {
+	need_docker
+	"${COMPOSE[@]}" logs -f --tail=100 "$@"
+}
+
+command="${1:-}"
+if [ $# -gt 0 ]; then
+	shift
+fi
+
+case "$command" in
+up)
+	cmd_up "$@"
+	;;
+down)
+	cmd_down "$@"
+	;;
+status)
+	cmd_status "$@"
+	;;
+logs)
+	cmd_logs "$@"
+	;;
+-h | --help | help | "")
+	usage
+	;;
+*)
+	echo "Unknown command: $command" >&2
+	usage >&2
+	exit 2
+	;;
+esac

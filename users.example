@@ -1,0 +1,4 @@
+# One account per line: username:password
+# ./chesspos up hashes these passwords and writes .chesspos-users.caddy.
+# Keep users.txt private (chmod 600) and out of git.
+admin:change-this-password

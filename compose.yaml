@@ -1,0 +1,137 @@
+name: chesspos
+
+services:
+  backend:
+    build:
+      context: ../chesspos-backend
+      dockerfile: Dockerfile
+    image: chesspos-backend:local
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    environment:
+      CHESSPOS_ENVIRONMENT: production
+      CHESSPOS_docsSNAPSHOT_URI: /snapshots/current
+      CHESSPOS_API_KEYS: ${CHESSPOS_DOCKER_API_KEYS:?Set CHESSPOS_DOCKER_API_KEYS in .env}
+      CHESSPOS_CURSOR_SECRET: ${CHESSPOS_CURSOR_SECRET:?Set CHESSPOS_CURSOR_SECRET in .env}
+      CHESSPOS_INFERENCE_URL: ${CHESSPOS_INFERENCE_URL:-}
+      CHESSPOS_CORS_ORIGINS: '[]'
+    volumes:
+      # The snapshot manifest refers to the steering vectors as
+      # ../../../chesspos/data/vector/steering-vectors. Mounting the snapshot
+      # at /snapshots/current makes that path resolve to the second mount.
+      - ${CHESSPOS_SNAPSHOT_DIR:-../chessdata/position-db-elite/db}:/snapshots/current:ro
+      - ${CHESSPOS_STEERING_DIR:-../chesspos/data/vector/steering-vectors}:/chesspos/data/vector/steering-vectors:ro
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: chesspos-frontend:local
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      CHESSPOS_API_URL: http://backend:8000
+      CHESSPOS_API_KEY: ${CHESSPOS_DOCKER_API_KEY:?Set CHESSPOS_DOCKER_API_KEY in .env}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      MOONSHOT_API_KEY: ${MOONSHOT_API_KEY:-}
+      ZAI_API_KEY: ${ZAI_API_KEY:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      EXPLANATION_API_KEY: ${EXPLANATION_API_KEY:-}
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+  caddy:
+    build:
+      context: ./docker/caddy
+      dockerfile: Dockerfile
+    image: chesspos-caddy:local
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+      - /config
+      - /data
+    depends_on:
+      frontend:
+        condition: service_healthy
+    environment:
+      CADDY_AUTH_USERS: ${CADDY_AUTH_USERS:?Set CADDY_AUTH_USERS in .env}
+    volumes:
+      - caddy-logs:/var/log/caddy
+      - caddy-banlist:/var/lib/caddy-ban
+    ports:
+      - '127.0.0.1:${CADDY_HTTP_PORT:-8080}:8080'
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "wget -q -S -O /dev/null http://127.0.0.1:8080/ 2>&1 | grep -q '401'"
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+  fail2ban:
+    build:
+      context: ./docker/fail2ban
+      dockerfile: Dockerfile
+    image: chesspos-fail2ban:local
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /run:uid=10001,gid=10001
+      - /tmp:uid=10001,gid=10001
+    depends_on:
+      caddy:
+        condition: service_started
+    volumes:
+      - caddy-logs:/var/log/caddy
+      - caddy-banlist:/var/lib/caddy-ban
+      - fail2ban-data:/var/lib/fail2ban
+
+volumes:
+  caddy-logs:
+  caddy-banlist:
+  fail2ban-data:
