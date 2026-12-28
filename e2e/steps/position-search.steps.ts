@@ -122,6 +122,7 @@ When('I start a position search', async ({ page }) => {
 Then('the Search tab shows the match {string}', async ({ page }, player: string) => {
 	await expect(page.getByTestId('search-result-1')).toBeVisible({ timeout: 15000 });
 	await expect(page.getByTestId('search-result-1')).toContainText(player);
+	await expect(page.getByTestId('search-result-1').locator('.cm-chessboard')).toBeVisible();
 });
 
 When('I open the result on a new board', async ({ page }) => {

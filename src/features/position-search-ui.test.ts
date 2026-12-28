@@ -1,6 +1,35 @@
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
+vi.mock('cm-chessboard/src/Chessboard.js', () => {
+	class FakeChessboard {
+		constructor(container: HTMLElement) {
+			const board = document.createElement('div');
+			board.className = 'cm-chessboard';
+			container.appendChild(board);
+		}
+		setPosition() {
+			return Promise.resolve();
+		}
+		setOrientation() {
+			return Promise.resolve();
+		}
+		isMoveInputEnabled() {
+			return false;
+		}
+		disableMoveInput() {}
+		enableMoveInput() {}
+		removeMarkers() {}
+		addMarker() {}
+		destroy() {}
+	}
+	return {
+		Chessboard: FakeChessboard,
+		COLOR: { white: 'white', black: 'black' },
+		INPUT_EVENT_TYPE: {}
+	};
+});
+
 import SearchPanel from '../lib/components/SearchPanel.svelte';
 import {
 	buildSearchRequest,
@@ -398,11 +427,12 @@ describeFeature(feature, ({ Scenario }) => {
 			expect(results.className).toContain('auto-fit');
 		});
 
-		And('each result shows its board in the full card width', () => {
+		And('each result uses the shared chess board in the full card width', () => {
 			const card = screen.getByTestId('search-result-1');
 			expect(card.className).toContain('flex-col');
-			const boardWrapper = screen.getByTestId('mini-board').parentElement;
-			expect(boardWrapper?.className).toContain('w-full');
+			const boardWrapper = screen.getByTestId('search-result-board');
+			expect(boardWrapper.className).toContain('w-full');
+			expect(boardWrapper.querySelector('.cm-chessboard')).toBeTruthy();
 		});
 
 		And('the result does not show the FEN', () => {

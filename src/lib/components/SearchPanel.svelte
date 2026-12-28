@@ -1,6 +1,6 @@
 <script lang="ts">
 	import SearchIcon from '@lucide/svelte/icons/search';
-	import MiniBoard from './MiniBoard.svelte';
+	import ChessBoard from '#lib/components/ChessBoard.svelte';
 	import SearchSettings from './SearchSettings.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -251,8 +251,8 @@
 							class="flex flex-col gap-2 rounded-lg border p-2"
 							data-testid={`search-result-${result.rank}`}
 						>
-							<div class="w-full">
-								<MiniBoard fen={position.fen} />
+							<div class="w-full" data-testid="search-result-board">
+								<ChessBoard fen={position.fen} interactive={false} />
 							</div>
 							<div class="flex min-w-0 flex-col gap-1">
 								<div class="flex items-start justify-between gap-2 text-xs">

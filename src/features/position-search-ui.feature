@@ -57,7 +57,7 @@ Feature: Position search tab UI
     Given a search panel with a stored search result for the starting position
     When the Search tab is rendered
     Then the search results use a responsive grid
-    And each result shows its board in the full card width
+    And each result uses the shared chess board in the full card width
     And the result does not show the FEN
     And the result does not list motifs
 
