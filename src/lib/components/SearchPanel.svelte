@@ -240,18 +240,21 @@
 				<p>No search results for this position with these settings.</p>
 			</div>
 		{:else}
-			<div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto" data-testid="search-results">
+			<div
+				class="grid min-h-0 flex-1 auto-rows-max content-start gap-3 overflow-y-auto [grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))]"
+				data-testid="search-results"
+			>
 				{#each results as result (`${result.rank}-${result.game.game_id}-${result.position?.ply ?? result.best_position?.ply ?? 0}`)}
 					{@const position = result.position ?? result.best_position}
 					{#if position}
 						<article
-							class="flex shrink-0 gap-2 rounded-lg border p-2"
+							class="flex flex-col gap-2 rounded-lg border p-2"
 							data-testid={`search-result-${result.rank}`}
 						>
-							<div class="w-24 shrink-0 self-start">
+							<div class="w-full">
 								<MiniBoard fen={position.fen} />
 							</div>
-							<div class="flex min-w-0 flex-1 flex-col gap-1">
+							<div class="flex min-w-0 flex-col gap-1">
 								<div class="flex items-start justify-between gap-2 text-xs">
 									<div class="min-w-0">
 										<span class="font-medium">#{result.rank}</span>
@@ -259,26 +262,22 @@
 									</div>
 									<span class="font-mono tabular-nums">{result.scores.final.toFixed(3)}</span>
 								</div>
-								<p class="truncate text-xs font-medium">
+								<p class="truncate text-sm font-medium">
 									{result.game.white || 'White'} vs {result.game.black || 'Black'}
 								</p>
-								<p class="text-muted-foreground text-[0.7rem]">
+								<p class="text-muted-foreground text-xs">
 									{result.game.result || '?'} · {result.game.utc_date || result.game.year || '?'} · {result
 										.game.event || '?'} · ECO {result.game.eco || '?'} · Elo {result.game
 										.white_elo ?? '?'}/{result.game.black_elo ?? '?'}
 								</p>
-								<p class="text-muted-foreground flex flex-wrap gap-1 text-[0.65rem]">
+								<p class="text-muted-foreground flex flex-wrap gap-x-2 gap-y-0.5 text-[0.7rem]">
 									<span>semantic {result.scores.semantic.toFixed(3)}</span>
 									<span>motif {result.scores.motif.toFixed(3)}</span>
 									<span>piece {result.scores.piece.toFixed(3)}</span>
 									{#if result.match_count && result.match_count > 1}
 										<span>{result.match_count} matches</span>
 									{/if}
-									{#if result.explanations.matched_motifs.length}
-										<span>motifs {result.explanations.matched_motifs.join(', ')}</span>
-									{/if}
 								</p>
-								<code class="text-muted-foreground break-all text-[0.6rem]">{position.fen}</code>
 								<div>
 									<Button
 										variant="outline"

@@ -53,6 +53,14 @@ Feature: Position search tab UI
     When I start the position search
     Then the Search tab shows the search error
 
+  Scenario: Show search results in a responsive board grid
+    Given a search panel with a stored search result for the starting position
+    When the Search tab is rendered
+    Then the search results use a responsive grid
+    And each result shows its board in the full card width
+    And the result does not show the FEN
+    And the result does not list motifs
+
   Scenario: Do not show results for another position
     Given a search panel for a moved position with a stored search for the starting position
     When the Search tab is rendered

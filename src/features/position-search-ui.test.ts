@@ -162,7 +162,6 @@ describeFeature(feature, ({ Scenario }) => {
 
 		And('the Search tab shows the result card', () => {
 			expect(screen.getByText(/Carlsen, Magnus/)).toBeTruthy();
-			expect(screen.getByTestId('search-result-1').textContent).toContain(MATCH_FEN);
 			expect(screen.getByTestId('search-status').textContent).toMatch(/1 result/i);
 		});
 
@@ -375,6 +374,45 @@ describeFeature(feature, ({ Scenario }) => {
 		Then('the Search tab shows the search error', async () => {
 			const error = await screen.findByTestId('search-error');
 			expect(error.textContent).toContain('The search service is down.');
+		});
+	});
+
+	Scenario('Show search results in a responsive board grid', ({ Given, When, Then, And }) => {
+		Given('a search panel with a stored search result for the starting position', () => {
+			settings = { ...DEFAULT_SEARCH_SETTINGS };
+			store = new SearchStore();
+			storedRecord(store);
+			searched = [];
+			changed = [];
+			openedFens = [];
+			service = makeService();
+		});
+
+		When('the Search tab is rendered', () => {
+			renderPanel();
+		});
+
+		Then('the search results use a responsive grid', () => {
+			const results = screen.getByTestId('search-results');
+			expect(results.className).toContain('grid');
+			expect(results.className).toContain('auto-fit');
+		});
+
+		And('each result shows its board in the full card width', () => {
+			const card = screen.getByTestId('search-result-1');
+			expect(card.className).toContain('flex-col');
+			const boardWrapper = screen.getByTestId('mini-board').parentElement;
+			expect(boardWrapper?.className).toContain('w-full');
+		});
+
+		And('the result does not show the FEN', () => {
+			expect(screen.getByTestId('search-result-1').textContent).not.toContain(MATCH_FEN);
+		});
+
+		And('the result does not list motifs', () => {
+			const cardText = screen.getByTestId('search-result-1').textContent ?? '';
+			expect(cardText).not.toContain('TAC-14');
+			expect(cardText).not.toMatch(/motifs\s/i);
 		});
 	});
 
