@@ -58,6 +58,10 @@ export function toolLabel(name: string): string {
 			return 'Board';
 		case 'request_analysis_settings':
 			return 'Settings request';
+		case 'search_position':
+			return 'Position search';
+		case 'find_steering_vectors':
+			return 'Steering catalogue';
 		default:
 			return name;
 	}

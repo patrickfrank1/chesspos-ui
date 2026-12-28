@@ -1,6 +1,6 @@
 import type { AnalysisRequest } from '../llm/analysis-cache.js';
 import type { EngineContext } from '../llm/context.js';
-import type { PositionSearchMatch, PositionSearchOptions } from './search-store.svelte.js';
+import type { PositionSearchRequest, PositionSearchResponse } from '../search/types.js';
 
 export interface VirtualBoardParent {
 	kind: 'physical' | 'virtual';
@@ -17,8 +17,9 @@ export interface VirtualAnalysisRecord {
 
 export interface VirtualSearchRecord {
 	fen: string;
-	options: PositionSearchOptions;
-	matches: PositionSearchMatch[];
+	request: PositionSearchRequest;
+	response: PositionSearchResponse;
+	source: 'coach' | 'search-tab';
 	createdAt: number;
 }
 
@@ -60,8 +61,13 @@ export class VirtualBoard {
 		this.positions = [...this.positions, fen];
 	}
 
-	recordSearch(fen: string, options: PositionSearchOptions, matches: PositionSearchMatch[]): void {
-		this.searches = [...this.searches, { fen, options, matches, createdAt: Date.now() }];
+	recordSearch(
+		fen: string,
+		request: PositionSearchRequest,
+		response: PositionSearchResponse,
+		source: 'coach' | 'search-tab' = 'coach'
+	): void {
+		this.searches = [...this.searches, { fen, request, response, source, createdAt: Date.now() }];
 	}
 
 	recordAnalysis(fen: string, request: AnalysisRequest, snapshot: EngineContext): void {

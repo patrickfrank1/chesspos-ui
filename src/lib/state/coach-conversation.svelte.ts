@@ -2,7 +2,7 @@ import type { AnalysisRequest } from '../llm/analysis-cache.js';
 import type { ExplanationChat } from '../llm/chat.svelte.js';
 import type { EngineContext } from '../llm/context.js';
 import type { AnalysisSettingsRequest } from '../llm/settings-request.js';
-import type { PositionSearchMatch, PositionSearchOptions } from './search-store.svelte.js';
+import type { PositionSearchRequest, PositionSearchResponse } from '../search/types.js';
 import {
 	VirtualBoard,
 	nextVirtualBoardId,
@@ -100,12 +100,13 @@ export class CoachConversation {
 	recordVirtualSearch(
 		boardId: string,
 		fen: string,
-		options: PositionSearchOptions,
-		matches: PositionSearchMatch[]
+		request: PositionSearchRequest,
+		response: PositionSearchResponse,
+		source: 'coach' | 'search-tab' = 'coach'
 	): VirtualBoard | null {
 		const board = this.getVirtualBoard(boardId);
 		if (!board) return null;
-		board.recordSearch(fen, options, matches);
+		board.recordSearch(fen, request, response, source);
 		return board;
 	}
 

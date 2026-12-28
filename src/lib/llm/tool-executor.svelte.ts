@@ -11,12 +11,19 @@ import type { VirtualBoard, VirtualBoardParent } from '#lib/state/virtual-board.
 import {
 	SearchStore,
 	UNAVAILABLE_SEARCH_SERVICE,
-	type PositionSearchMatch,
-	type PositionSearchOptions,
 	type PositionSearchService
 } from '#lib/state/search-store.svelte.js';
+import type {
+	PositionSearchRequest,
+	PositionSearchResponse,
+	SearchGameInfo,
+	SearchPositionInfo,
+	SearchResult,
+	SteeringVectorMetadata
+} from '#lib/search/types.js';
 import {
 	analysePositionSchema,
+	findSteeringVectorsSchema,
 	getMotifsSchema,
 	renderBoardSchema,
 	requestAnalysisSettingsSchema,
@@ -136,6 +143,7 @@ export class ChessToolExecutor {
 		requested: RequestedAnalysisSettings;
 	}) => void;
 	private readonly knownFens = new SvelteSet<string>();
+	private steeringCatalog: SteeringVectorMetadata[] | null = null;
 	private generation = 0;
 
 	constructor(options: ChessToolExecutorOptions) {
@@ -185,6 +193,10 @@ export class ChessToolExecutor {
 				const args = searchPositionSchema.parse(input);
 				return this.searchPosition(args);
 			}
+			case 'find_steering_vectors': {
+				const args = findSteeringVectorsSchema.parse(input);
+				return this.findSteeringVectors(args);
+			}
 			case 'analyse_position': {
 				const args = analysePositionSchema.parse(input);
 				return this.analyse(args);
@@ -217,33 +229,174 @@ export class ChessToolExecutor {
 			if (!board) throw new Error(`Unknown virtual board: ${args.boardId}`);
 			fen = board.currentFen;
 		} else {
-			fen = args.fen?.trim() ?? '';
+			fen = args.fen?.trim() || this.getCurrentFen().trim();
 			if (!fen) throw new Error('Pass either a fen or a virtual board boardId.');
 		}
 		assertFen(fen);
 		this.rememberFen(fen);
 
-		const options: PositionSearchOptions = args.limit !== undefined ? { limit: args.limit } : {};
+		const request = this.searchRequest(args, fen);
 		const service = this.getSearchService() ?? UNAVAILABLE_SEARCH_SERVICE;
-		const matches = await service.search(fen, options);
+		const response = await service.search(request);
 
 		if (board) {
-			this.getConversation()?.recordVirtualSearch(board.id, fen, options, matches);
+			this.getConversation()?.recordVirtualSearch(board.id, fen, request, response, 'coach');
 		} else if (this.getPhysicalFens().includes(fen)) {
-			this.searchStore.recordPhysical(this.getBoardId(), fen, options, matches);
+			this.searchStore.recordPhysical(this.getBoardId(), fen, request, response, 'coach');
 		}
 
-		return this.searchSummary(fen, matches);
+		return this.searchSummary(response);
 	}
 
-	private searchSummary(fen: string, matches: PositionSearchMatch[]): string {
-		const count = `${matches.length} ${matches.length === 1 ? 'match' : 'matches'}`;
+	private searchRequest(
+		args: ReturnType<typeof searchPositionSchema.parse>,
+		fen: string
+	): PositionSearchRequest {
+		const hybrid = args.hybrid;
+		const ann = args.ann;
+		const filters = args.filters;
+		return {
+			query: { fen },
+			limit: args.limit ?? 20,
+			candidate_limit: args.candidate_limit ?? 500,
+			group_by: args.group_by ?? 'position',
+			hybrid: {
+				motif_strength: hybrid?.motif_strength ?? 0,
+				motif_weights: hybrid?.motif_weights ?? {},
+				piece_strength: hybrid?.piece_strength ?? 0,
+				square_weights: hybrid?.square_weights ?? [],
+				piece_type_weights: hybrid?.piece_type_weights ?? {}
+			},
+			steering: (args.steering ?? []).map((item) => ({
+				key: item.key,
+				strength: item.strength
+			})),
+			ann: {
+				nprobes: ann?.nprobes ?? 20,
+				refine_factor: ann?.refine_factor ?? null,
+				exact: ann?.exact ?? false
+			},
+			filters: {
+				position: filters?.position ?? {},
+				game: filters?.game ?? {}
+			},
+			...(args.cursor ? { cursor: args.cursor } : {})
+		};
+	}
+
+	private formatResultPosition(position: SearchPositionInfo): string {
+		return `${position.fen} (ply ${position.ply}, ${position.result}, ${position.utc_date})`;
+	}
+
+	private formatResultGame(game: SearchGameInfo): string {
+		return `${game.white} vs ${game.black} (${game.result}, ${game.year}, ${game.event}, Elo ${game.white_elo}/${game.black_elo}, ECO ${game.eco})`;
+	}
+
+	private formatSearchResult(result: SearchResult): string {
+		const position = result.position ?? result.best_position;
+		const scores = result.scores;
+		const lines = [
+			`${result.rank}. ${position ? this.formatResultPosition(position) : 'No best position'}`,
+			`   ${this.formatResultGame(result.game)}`,
+			`   Scores: final ${scores.final.toFixed(3)}, semantic ${scores.semantic.toFixed(3)}, motif ${scores.motif.toFixed(3)}, piece ${scores.piece.toFixed(3)}`
+		];
+		if (result.match_count !== undefined) {
+			lines.push(
+				`   ${result.match_count} ${result.match_count === 1 ? 'match' : 'matches'} in this game`
+			);
+		}
+		if (result.explanations.matched_motifs.length) {
+			lines.push(`   Matched motifs: ${result.explanations.matched_motifs.join(', ')}`);
+		}
+		lines.push(`   Game ID: ${result.game.game_id}`);
+		return lines.join('\n');
+	}
+
+	private searchSummary(response: PositionSearchResponse): string {
+		const count = `${response.count} ${response.count === 1 ? 'result' : 'results'}`;
+		const timing =
+			typeof response.timing_ms?.total === 'number'
+				? ` in ${response.timing_ms.total.toFixed(1)} ms`
+				: '';
+		const lines = [
+			`Position search for ${response.query.fen}`,
+			`${count} from ${response.candidate_count} candidates (${response.reranked ? 'reranked' : 'semantic only'})${timing}`
+		];
+		if (response.dataset?.snapshot_version) {
+			lines.push(`Dataset snapshot: ${response.dataset.snapshot_version}`);
+		}
+		if (response.query.steering.length) {
+			lines.push(
+				`Applied steering: ${response.query.steering
+					.map((item) => `${item.vector_id} (${item.strength})`)
+					.join(', ')}`
+			);
+		}
+		if (response.results.length) {
+			lines.push('Results:', ...response.results.map((item) => this.formatSearchResult(item)));
+		}
+		if (response.next_cursor) {
+			lines.push(`Next cursor: ${response.next_cursor}`);
+		}
+		return lines.join('\n');
+	}
+
+	private async findSteeringVectors(
+		args: ReturnType<typeof findSteeringVectorsSchema.parse>
+	): Promise<string> {
+		const service = this.getSearchService() ?? UNAVAILABLE_SEARCH_SERVICE;
+		if (!service.listAllSteeringVectors) {
+			throw new Error('The steering vector catalogue is not available yet.');
+		}
+		if (!this.steeringCatalog) {
+			this.steeringCatalog = await service.listAllSteeringVectors();
+		}
+		const tokens = (args.query ?? '')
+			.toLowerCase()
+			.split(/\s+/)
+			.map((token) => token.trim())
+			.filter(Boolean);
+		const matches = this.steeringCatalog.filter((vector) => {
+			if (args.kind && vector.kind.toLowerCase() !== args.kind.toLowerCase()) return false;
+			if (args.family && (vector.family ?? '').toLowerCase() !== args.family.toLowerCase()) {
+				return false;
+			}
+			if (
+				args.representation &&
+				(vector.representation ?? '').toLowerCase() !== args.representation.toLowerCase()
+			) {
+				return false;
+			}
+			if (!tokens.length) return true;
+			const text = [
+				vector.vector_id,
+				vector.code,
+				vector.name,
+				vector.kind,
+				vector.family ?? '',
+				vector.representation ?? '',
+				vector.description ?? ''
+			]
+				.join(' ')
+				.toLowerCase();
+			return tokens.every((token) => text.includes(token));
+		});
+		const limit = Math.min(50, Math.max(1, args.limit ?? 10));
+		const shown = matches.slice(0, limit);
+		const heading = args.query?.trim()
+			? `Steering vectors matching "${args.query.trim()}" (${shown.length} of ${matches.length}):`
+			: `Steering vectors (${shown.length} of ${matches.length}):`;
+		if (!shown.length) return `${heading}\nNo matching steering vectors.`;
 		return [
-			`Position search for ${fen}`,
-			count,
-			...matches.map(
-				(match) => `- ${match.fen}${match.score !== undefined ? ` (score ${match.score})` : ''}`
-			)
+			heading,
+			...shown.map((vector) => {
+				const details = [vector.kind, vector.family, vector.representation]
+					.filter(Boolean)
+					.join(', ');
+				const description = vector.description ? ` — ${vector.description}` : '';
+				return `- ${vector.vector_id} — ${vector.name} [${details}]${description}`;
+			}),
+			'Use the vector_id or code as the steering key.'
 		].join('\n');
 	}
 

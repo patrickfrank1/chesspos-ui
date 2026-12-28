@@ -12,6 +12,8 @@ const optionalSecret = (description: string) => ({
 });
 
 export const variables = defineEnvVars({
+	CHESSPOS_API_URL: optionalSecret('Base URL of the chesspos-backend API for the server proxy.'),
+	CHESSPOS_API_KEY: optionalSecret('Bearer API key used by the chesspos-backend server proxy.'),
 	OPENAI_API_KEY: optionalSecret('OpenAI API key.'),
 	DEEPSEEK_API_KEY: optionalSecret('DeepSeek API key.'),
 	MOONSHOT_API_KEY: optionalSecret('Moonshot AI (Kimi) API key.'),

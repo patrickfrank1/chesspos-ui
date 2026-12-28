@@ -48,16 +48,174 @@ export const analysePositionSchema = z.object({
 		.describe('Virtual-board threads override. Ignored for physical positions.')
 });
 
+const searchPositionFilterSchema = z.object({
+	min_elo: z.number().int().min(0).optional(),
+	max_elo: z.number().int().min(0).optional(),
+	min_year: z.number().int().min(0).optional(),
+	max_year: z.number().int().min(0).optional(),
+	min_date: z.string().optional().describe('ISO date, for example 2020-01-01.'),
+	max_date: z.string().optional().describe('ISO date, for example 2026-12-31.'),
+	result: z.string().optional().describe('Game result, for example "1-0", "1/2-1/2" or "0-1".'),
+	split: z.string().optional(),
+	min_ply: z.number().int().min(0).optional(),
+	max_ply: z.number().int().min(0).optional(),
+	min_pieces: z.number().int().min(0).optional(),
+	max_pieces: z.number().int().min(0).optional(),
+	exclude_game_id: z.string().optional().describe('Exclude positions from this game id.')
+});
+
+const searchGameFilterSchema = z.object({
+	game_ids: z.array(z.string()).optional(),
+	header_ids: z.array(z.string()).optional(),
+	white: z.string().optional(),
+	black: z.string().optional(),
+	player: z.string().optional().describe('Matches either player.'),
+	name_match: z.enum(['exact', 'prefix', 'contains']).optional(),
+	min_elo: z.number().int().min(0).optional(),
+	max_elo: z.number().int().min(0).optional(),
+	min_white_elo: z.number().int().min(0).optional(),
+	max_white_elo: z.number().int().min(0).optional(),
+	min_black_elo: z.number().int().min(0).optional(),
+	max_black_elo: z.number().int().min(0).optional(),
+	min_year: z.number().int().min(0).optional(),
+	max_year: z.number().int().min(0).optional(),
+	min_date: z.string().optional(),
+	max_date: z.string().optional(),
+	result: z.string().optional(),
+	split: z.string().optional(),
+	eco: z.string().optional(),
+	event: z.string().optional(),
+	site: z.string().optional(),
+	round: z.string().optional(),
+	source_id: z.number().int().min(0).optional(),
+	min_plies: z.number().int().min(0).optional(),
+	max_plies: z.number().int().min(0).optional(),
+	min_moves: z.number().int().min(0).optional(),
+	max_moves: z.number().int().min(0).optional()
+});
+
+const searchFiltersSchema = z.object({
+	position: searchPositionFilterSchema.optional(),
+	game: searchGameFilterSchema.optional()
+});
+
 export const searchPositionSchema = z.object({
 	fen: z
 		.string()
 		.optional()
-		.describe('FEN of the position to search from. Omit when using a virtual board boardId.'),
+		.describe(
+			'FEN of the position to search from. Omit when using a virtual board boardId or to use the current physical position.'
+		),
 	boardId: z
 		.string()
 		.optional()
 		.describe('Virtual board id in this conversation whose current position should be searched.'),
-	limit: z.number().int().min(1).max(20).optional().describe('Maximum number of matches.')
+	limit: z
+		.number()
+		.int()
+		.min(1)
+		.max(100)
+		.optional()
+		.describe('Maximum number of returned positions or games. Backend default is 20.'),
+	candidate_limit: z
+		.number()
+		.int()
+		.min(1)
+		.max(5000)
+		.optional()
+		.describe('Candidate pool size retrieved before reranking. Backend default is 500.'),
+	group_by: z
+		.enum(['position', 'game'])
+		.optional()
+		.describe('Return positions or one best position per game. Backend default is position.'),
+	hybrid: z
+		.object({
+			motif_strength: z
+				.number()
+				.min(0)
+				.max(4)
+				.optional()
+				.describe('Overall motif reranking strength. Must be > 0 to rerank motifs.'),
+			motif_weights: z
+				.record(z.string(), z.number().min(0).max(4))
+				.optional()
+				.describe(
+					'Per-motif weights from 0 to 4 (relative; default 1; 0 removes a motif). Use motif ids from get_motifs. Downweight with values below 1; negative values are not supported.'
+				),
+			piece_strength: z
+				.number()
+				.min(0)
+				.max(4)
+				.optional()
+				.describe('Overall piece/square reranking strength. Must be > 0 to rerank pieces.'),
+			square_weights: z
+				.array(z.number().nonnegative())
+				.refine((value) => value.length === 0 || value.length === 64, {
+					message: 'square_weights must be empty or contain exactly 64 values.'
+				})
+				.optional()
+				.describe(
+					'Optional 64 non-negative weights in backend square order: a1..h1, a2..h2, ..., a8..h8.'
+				),
+			piece_type_weights: z
+				.record(z.string(), z.number().nonnegative())
+				.optional()
+				.describe(
+					'Optional weights keyed by white_pawn, white_knight, white_bishop, white_rook, white_queen, white_king, black_pawn, ... black_king.'
+				)
+		})
+		.optional(),
+	steering: z
+		.array(
+			z.object({
+				key: z
+					.string()
+					.min(1)
+					.max(128)
+					.describe('Steering vector_id or code, for example board:TAC-14 or theme:fork.'),
+				strength: z
+					.number()
+					.min(-8)
+					.max(8)
+					.default(1)
+					.describe('Positive strength boosts the concept; negative strength suppresses it.')
+			})
+		)
+		.max(16)
+		.optional(),
+	ann: z
+		.object({
+			nprobes: z.number().int().min(1).optional(),
+			refine_factor: z.number().int().min(1).nullable().optional(),
+			exact: z
+				.boolean()
+				.optional()
+				.describe('Use exact vector search instead of ANN. Costs more and can scan the table.')
+		})
+		.optional(),
+	filters: searchFiltersSchema.optional(),
+	cursor: z
+		.string()
+		.nullable()
+		.optional()
+		.describe('Opaque cursor for the next page of the same request.')
+});
+
+export const findSteeringVectorsSchema = z.object({
+	query: z
+		.string()
+		.optional()
+		.describe('Free-text search over steering vector names, codes, families and descriptions.'),
+	kind: z
+		.string()
+		.optional()
+		.describe('Optional kind filter, for example board_motif or lichess_theme.'),
+	family: z
+		.string()
+		.optional()
+		.describe('Optional family filter, for example TAC, PAW or tactics.'),
+	representation: z.string().optional().describe('Optional representation filter.'),
+	limit: z.number().int().min(1).max(50).optional().describe('Maximum number of vectors to return.')
 });
 
 export const getMotifsSchema = z.object({
@@ -194,8 +352,14 @@ export const analysePositionTool = tool({
 
 export const searchPositionTool = tool({
 	description:
-		'Search for positions similar to a physical or conversation virtual board position. The position-search backend is currently a placeholder and may report that search is not available yet.',
+		'Search the historical position database for positions or games similar to the current physical position, a supplied FEN, or a conversation virtual board (boardId). You have full control over the search request: limit, candidate_limit, group_by, hybrid motif/piece reranking, per-motif weights (0-4; downweight below 1, 0 disables), steering vectors (-8 to 8; negative suppresses), ANN/exact retrieval and all position/game filters. Omitted fields use backend defaults. When steering vectors are needed, first call find_steering_vectors to discover valid keys. Results are recorded on the physical or virtual board and include scores, explanations, game metadata and next_cursor.',
 	inputSchema: searchPositionSchema
+});
+
+export const findSteeringVectorsTool = tool({
+	description:
+		'Search the steering-vector catalogue for concepts that can be passed to search_position steering entries. Returns vector_id/code, name, kind, family, representation and description. Use this before a steered search so you never guess a steering key.',
+	inputSchema: findSteeringVectorsSchema
 });
 
 export const getMotifsTool = tool({
@@ -226,6 +390,7 @@ export const CHESS_TOOLS = {
 	analyse_position: analysePositionTool,
 	get_motifs: getMotifsTool,
 	search_position: searchPositionTool,
+	find_steering_vectors: findSteeringVectorsTool,
 	virtual_board: virtualBoardTool,
 	render_board: renderBoardTool,
 	request_analysis_settings: requestAnalysisSettingsTool

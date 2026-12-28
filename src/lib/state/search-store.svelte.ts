@@ -1,29 +1,29 @@
 import { SvelteMap } from 'svelte/reactivity';
+import type {
+	PositionSearchRequest,
+	PositionSearchResponse,
+	SteeringVectorMetadata
+} from '../search/types.js';
 
-export interface PositionSearchOptions {
-	limit?: number;
-}
-
-export interface PositionSearchMatch {
-	fen: string;
-	score?: number;
-	label?: string;
-}
+export type PositionSearchSource = 'search-tab' | 'coach';
 
 export interface PositionSearchRecord {
 	boardId: string;
 	fen: string;
-	options: PositionSearchOptions;
-	matches: PositionSearchMatch[];
+	request: PositionSearchRequest;
+	response: PositionSearchResponse;
+	source: PositionSearchSource;
 	updatedAt: number;
 }
 
 export interface PositionSearchService {
-	search(fen: string, options?: PositionSearchOptions): Promise<PositionSearchMatch[]>;
+	search(request: PositionSearchRequest, signal?: AbortSignal): Promise<PositionSearchResponse>;
+	listAllSteeringVectors?(signal?: AbortSignal): Promise<SteeringVectorMetadata[]>;
 }
 
 export const UNAVAILABLE_SEARCH_SERVICE: PositionSearchService = {
-	search: () => Promise.reject(new Error('Position search is not available yet.'))
+	search: () => Promise.reject(new Error('Position search is not available yet.')),
+	listAllSteeringVectors: () => Promise.reject(new Error('Position search is not available yet.'))
 };
 
 /** Board- and position-scoped search records for the workspace. */
@@ -33,14 +33,16 @@ export class SearchStore {
 	recordPhysical(
 		boardId: string,
 		fen: string,
-		options: PositionSearchOptions,
-		matches: PositionSearchMatch[]
+		request: PositionSearchRequest,
+		response: PositionSearchResponse,
+		source: PositionSearchSource = 'search-tab'
 	): PositionSearchRecord {
 		const record: PositionSearchRecord = {
 			boardId,
 			fen,
-			options,
-			matches,
+			request,
+			response,
+			source,
 			updatedAt: Date.now()
 		};
 		this.records.set(recordKey(boardId, fen), record);

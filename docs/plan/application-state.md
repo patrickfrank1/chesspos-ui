@@ -223,9 +223,19 @@ from the start so this extension is cheap.
 
 ### Search
 
-The Search tab is a placeholder for now. This work only defines the board-bound
-search state/service port and the LLM tool integration surface; the actual
-position-search feature/algorithm will be implemented later.
+The Search tab searches the active physical board's focused FEN against the
+position-similarity backend. The UI exposes a small surface (mode and game
+count) and hides the rest behind the search settings popover. Expert mode shows
+the full backend request controls, including searchable motif and steering
+vector pickers with strength sliders and metadata filters.
+
+Physical searches are recorded in `SearchStore` per board and FEN, with the
+full request, response and source (`search-tab` or `coach`). A coach search of
+the active physical position therefore appears in the Search tab. Virtual-board
+searches stay attached to the virtual board and conversation. The search
+service is an adapter behind `PositionSearchService`; the current adapter calls
+the SvelteKit server proxy to `chesspos-backend`, and a direct Hugging Face
+adapter can be added later behind the same interface.
 
 ## Architecture
 
@@ -307,7 +317,9 @@ Tools operate on board references rather than free-form FENs wherever possible:
 - `get_motifs` and `render_board` take the same board/position reference.
 - `search_position` targets the same references and records results on the
   target board; physical search results are read by the active board's Search
-  tab when that feature lands.
+  tab. The coach has full control over the backend search request, including
+  hybrid motif/piece weights, steering vectors, ANN settings and filters.
+  `find_steering_vectors` discovers valid steering keys from the catalogue.
 - `request_analysis_settings` records a visible settings request on the
   conversation without changing settings; the user applies changes manually
   through the linked Analysis settings.
@@ -389,12 +401,15 @@ failing unit test and, where UI or real engine behavior is involved, failing
      physical analysis/board, physical analysis still records on physical
      board, conversation isolation, reset cleanup.
 
-5. **Search state integration**
-   - Implement `SearchStore` and board-bound Search tab state; wire
-     `search_position` tool to the same service for physical and virtual
-     references. Actual search algorithm lands later behind the port.
-   - Tests: search results are board/position-scoped; switching boards updates
-     Search tab; virtual search stays conversation-scoped.
+5. **Position similarity search**
+   - Implement the `chesspos-backend` adapter through the SvelteKit server
+     proxy, the simple and expert Search tab UI, `SearchStore` records, and the
+     full-coverage LLM search tools. A later adapter can query Hugging Face
+     directly while keeping the same service interface.
+   - Tests: search requests and errors, board/position-scoped records,
+     switching boards updates the Search tab, expert concept pickers, virtual
+     search stays conversation-scoped, and coach searches appear in the Search
+     tab.
 
 6. **Lifecycle, cache and cleanup**
    - Implement closed-board LRU UI/reopen flows, cancellation and disposal of
@@ -420,6 +435,11 @@ failing unit test and, where UI or real engine behavior is involved, failing
 - The canonical physical position is the focused tree node; temporary display
   changes (PV preview, setup draft) never enter the game tree or change the
   physical board position.
-- Search remains a placeholder; this work defines only its state/service port
-  and tool integration surface.
+- Search uses the server-side `chesspos-backend` proxy for now and keeps the
+  service adapter boundary open for a later direct Hugging Face adapter.
+- Simple search shows mode (ANN / Exact / Hybrid) and game count. Hybrid mode
+  automatically selects active query motifs and enables piece reranking.
+  Expert mode exposes all backend options. Clicking a result opens it in a new
+  physical board. Coach searches use backend defaults for omitted fields and
+  have full control over the request.
 - Closing the last open tab replaces it with a fresh starting-position board.

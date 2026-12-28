@@ -5,8 +5,8 @@
 	import ChessBoard from '#lib/components/ChessBoard.svelte';
 	import DebugSessionButton from '#lib/components/DebugSessionButton.svelte';
 	import EvaluationBar from '#lib/components/EvaluationBar.svelte';
-	import ComingSoon from '#lib/components/ComingSoon.svelte';
 	import AnalysisPanel from '#lib/components/AnalysisPanel.svelte';
+	import SearchPanel from '#lib/components/SearchPanel.svelte';
 	import BoardTabs from '#lib/components/BoardTabs.svelte';
 	import ExplanationPanel from '#lib/components/ExplanationPanel.svelte';
 	import ImportWidget from '#lib/components/ImportWidget.svelte';
@@ -38,6 +38,13 @@
 	} from '#lib/state/board-analysis.js';
 	import { AnalysisStore } from '#lib/state/analysis-store.svelte.js';
 	import { SearchStore } from '#lib/state/search-store.svelte.js';
+	import { ChessposClient } from '#lib/search/client.js';
+	import {
+		DEFAULT_SEARCH_SETTINGS,
+		loadSearchSettings,
+		saveSearchSettings,
+		type PositionSearchSettings
+	} from '#lib/search/settings.js';
 	import {
 		DEFAULT_SETTINGS,
 		loadSettings,
@@ -70,6 +77,7 @@
 
 	const analysisStore = new AnalysisStore();
 	const searchStore = new SearchStore();
+	const searchService = new ChessposClient();
 
 	let engineService = $state.raw<EngineService | null>(null);
 	let engine = $derived(engineService?.client ?? null);
@@ -78,6 +86,8 @@
 	let llmSettings = $state<LlmSettings>({ ...DEFAULT_LLM_SETTINGS });
 	let llmSettingsReady = $state(false);
 	let llmApiKey = $state('');
+	let searchSettings = $state<PositionSearchSettings>({ ...DEFAULT_SEARCH_SETTINGS });
+	let searchSettingsReady = $state(false);
 	let rightTab = $state('analysis');
 	let analysisSettingsOpen = $state(false);
 
@@ -91,6 +101,7 @@
 			getCurrentFen: () => board.fen,
 			getPhysicalFens: () => board.allFens,
 			getBoardId: () => board.id,
+			getSearchService: () => searchService,
 			searchStore,
 			cache: analysisStore,
 			onSettingsRequest: (request) => chat.requestAnalysisSettings(request)
@@ -129,6 +140,8 @@
 		llmSettings = loadLlmSettings();
 		llmApiKey = loadLlmApiKey();
 		llmSettingsReady = true;
+		searchSettings = loadSearchSettings();
+		searchSettingsReady = true;
 
 		const service = new EngineService({
 			engine: settings.engine,
@@ -158,9 +171,18 @@
 		saveLlmApiKey(llmApiKey);
 	});
 
+	$effect(() => {
+		if (!searchSettingsReady) return;
+		saveSearchSettings(searchSettings);
+	});
+
 	function deleteLlmApiKey() {
 		llmApiKey = '';
 		clearLlmApiKey();
+	}
+
+	function openSearchResultBoard(searchFen: string) {
+		workspace.createBoard({ kind: 'fen', fen: searchFen });
 	}
 
 	// A different engine build/network means a different worker.
@@ -554,7 +576,19 @@
 					</Tabs.Content>
 
 					<Tabs.Content value="search" class="min-h-0 flex-1 overflow-y-auto">
-						<ComingSoon description="Searching similar positions will appear here." />
+						<SearchPanel
+							boardId={activeBoard.id}
+							{fen}
+							setupMode={mode === 'setup'}
+							settings={searchSettings}
+							store={searchStore}
+							service={searchService}
+							canOpenNewBoard={workspace.canCreateBoard}
+							onchange={(next: PositionSearchSettings) => {
+								searchSettings = next;
+							}}
+							onopenboard={openSearchResultBoard}
+						/>
 					</Tabs.Content>
 				</Tabs.Root>
 			</div>

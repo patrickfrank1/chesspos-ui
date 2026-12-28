@@ -8,8 +8,8 @@ Feature: Right pane views
     And the right half offers the Explanations tab
     And the right half offers the Search tab
 
-  Scenario: The search view is a placeholder
+  Scenario: The search view shows the position search
     Given the home page is open
     When the workspace has rendered
     And I open the Search tab
-    Then the right half shows "Not available yet"
+    Then the right half shows "Find similar positions"
