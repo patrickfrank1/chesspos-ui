@@ -3,7 +3,6 @@
 	import ChessBoard from '#lib/components/ChessBoard.svelte';
 	import SearchSettings from './SearchSettings.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import { activeMotifIds } from '#lib/search/active-motifs.js';
@@ -152,14 +151,10 @@
 </script>
 
 <section data-testid="search-panel" class="flex h-full min-h-0 flex-col gap-2">
-	<header class="flex shrink-0 items-start justify-between gap-2 border-b pb-2">
-		<div class="min-w-0">
-			<h2 class="text-sm font-medium">Search positions</h2>
-			<p class="text-muted-foreground truncate text-xs" title={fen}>{fen}</p>
-		</div>
+	<header class="flex shrink-0 items-center justify-between gap-2 border-b pb-2">
+		<h2 class="text-sm font-medium">Search positions</h2>
 		<SearchSettings
 			{settings}
-			{fen}
 			{activeMotifs}
 			{steeringVectors}
 			{steeringLoading}
@@ -179,42 +174,43 @@
 		</p>
 	{/if}
 
-	<div class="flex shrink-0 flex-wrap items-end gap-2">
-		<Field.Field class="w-auto">
-			<Field.FieldLabel for="search-mode">Mode</Field.FieldLabel>
-			<ToggleGroup.Root
-				type="single"
-				variant="outline"
-				size="sm"
-				value={settings.mode}
-				onValueChange={selectMode}
-				disabled={setupMode}
-				data-testid="search-mode"
-			>
-				<ToggleGroup.Item value="ann" data-testid="search-mode-ann">ANN</ToggleGroup.Item>
-				<ToggleGroup.Item value="exact" data-testid="search-mode-exact">Exact</ToggleGroup.Item>
-				<ToggleGroup.Item value="hybrid" data-testid="search-mode-hybrid">Hybrid</ToggleGroup.Item>
-			</ToggleGroup.Root>
-		</Field.Field>
-		<Field.Field class="w-24">
-			<Field.FieldLabel for="search-count">
-				{settings.expertMode && settings.groupBy === 'position' ? 'Positions' : 'Games'}
-			</Field.FieldLabel>
-			<Input
-				id="search-count"
-				data-testid="search-count"
-				type="number"
-				min="1"
-				max="100"
-				class="h-7 text-right"
-				value={String(settings.count)}
-				disabled={setupMode}
-				onchange={updateCount}
-			/>
-		</Field.Field>
+	<div
+		class="flex shrink-0 flex-nowrap items-center gap-2 overflow-x-auto"
+		data-testid="search-controls"
+	>
+		<span class="text-muted-foreground shrink-0 text-xs">Mode</span>
+		<ToggleGroup.Root
+			type="single"
+			variant="outline"
+			size="sm"
+			value={settings.mode}
+			onValueChange={selectMode}
+			disabled={setupMode}
+			aria-label="Search mode"
+			data-testid="search-mode"
+		>
+			<ToggleGroup.Item value="ann" data-testid="search-mode-ann">ANN</ToggleGroup.Item>
+			<ToggleGroup.Item value="exact" data-testid="search-mode-exact">Exact</ToggleGroup.Item>
+			<ToggleGroup.Item value="hybrid" data-testid="search-mode-hybrid">Hybrid</ToggleGroup.Item>
+		</ToggleGroup.Root>
+		<label for="search-count" class="text-muted-foreground ml-1 shrink-0 text-xs">
+			{settings.expertMode && settings.groupBy === 'position' ? 'Positions' : 'Games'}
+		</label>
+		<Input
+			id="search-count"
+			data-testid="search-count"
+			type="number"
+			min="1"
+			max="100"
+			class="h-7 w-14 shrink-0 text-right"
+			value={String(settings.count)}
+			disabled={setupMode}
+			onchange={updateCount}
+		/>
 		<Button
 			data-testid="search-submit"
 			size="sm"
+			class="shrink-0"
 			disabled={setupMode || loading}
 			onclick={() => void runSearch()}
 		>

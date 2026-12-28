@@ -21,7 +21,6 @@
 
 	interface Props {
 		settings: PositionSearchSettings;
-		fen: string;
 		activeMotifs: string[];
 		steeringVectors: SteeringVectorMetadata[];
 		steeringLoading?: boolean;
@@ -33,7 +32,6 @@
 
 	let {
 		settings,
-		fen,
 		activeMotifs,
 		steeringVectors,
 		steeringLoading = false,
@@ -627,8 +625,7 @@
 				</details>
 			{/if}
 
-			<div class="flex items-center justify-between gap-2 border-t pt-2">
-				<span class="text-muted-foreground truncate text-[0.65rem]" title={fen}>{fen}</span>
+			<div class="flex justify-end gap-2 border-t pt-2">
 				<Button size="sm" data-testid="search-settings-apply" onclick={apply}>Apply</Button>
 			</div>
 		</Field.FieldGroup>

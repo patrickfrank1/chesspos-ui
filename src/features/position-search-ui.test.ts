@@ -486,6 +486,48 @@ describeFeature(feature, ({ Scenario }) => {
 		});
 	});
 
+	Scenario('Keep mode and games controls compact on one line', ({ Given, When, Then }) => {
+		Given('a search panel for the starting position', () => {
+			settings = { ...DEFAULT_SEARCH_SETTINGS };
+			store = new SearchStore();
+			searched = [];
+			changed = [];
+			openedFens = [];
+			service = makeService();
+		});
+
+		When('the Search tab is rendered', () => {
+			renderPanel();
+		});
+
+		Then('mode and games controls are in one inline row', () => {
+			const controls = screen.getByTestId('search-controls');
+			expect(controls.className).toContain('flex-nowrap');
+			expect(controls.className).toContain('items-center');
+			expect(controls.className).not.toContain('flex-wrap');
+			expect(controls.className).not.toContain('items-end');
+		});
+	});
+
+	Scenario('Do not show the query FEN in the search panel', ({ Given, When, Then }) => {
+		Given('a search panel for the starting position', () => {
+			settings = { ...DEFAULT_SEARCH_SETTINGS };
+			store = new SearchStore();
+			searched = [];
+			changed = [];
+			openedFens = [];
+			service = makeService();
+		});
+
+		When('the Search tab is rendered', () => {
+			renderPanel();
+		});
+
+		Then('the search panel does not show the query FEN', () => {
+			expect(screen.getByTestId('search-panel').textContent).not.toContain(START_FEN);
+		});
+	});
+
 	Scenario('Do not show results for another position', ({ Given, When, Then, And }) => {
 		Given(
 			'a search panel for a moved position with a stored search for the starting position',

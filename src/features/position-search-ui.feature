@@ -67,6 +67,16 @@ Feature: Position search tab UI
     Then the Search tab shows the search timeout error
     And the search button is enabled again
 
+  Scenario: Keep mode and games controls compact on one line
+    Given a search panel for the starting position
+    When the Search tab is rendered
+    Then mode and games controls are in one inline row
+
+  Scenario: Do not show the query FEN in the search panel
+    Given a search panel for the starting position
+    When the Search tab is rendered
+    Then the search panel does not show the query FEN
+
   Scenario: Do not show results for another position
     Given a search panel for a moved position with a stored search for the starting position
     When the Search tab is rendered
